@@ -15,7 +15,13 @@ const {
 } = require("../src/runtime/config");
 const { WidgetStateMachine } = require("../src/runtime/state-machine");
 const { UsageLedger, calculateEstimatedCost, calculateCacheHitRate } = require("../src/runtime/ledger");
-const { HybridQuotaAdapter, parseLocalServiceQuota } = require("../src/runtime/quota-adapter");
+const { HybridQuotaAdapter, computeBudgetRemainingPercent } = require("../src/runtime/quota-adapter");
+const {
+  isLoopbackWsUrl,
+  pickAntigravityPageTarget,
+  discoverCdpTarget,
+  CdpQuotaReader,
+} = require("../src/runtime/cdp-quota");
 const { CodexAdapter, parseCodexRateLimits } = require("../src/runtime/adapters/codex");
 const { DeepSeekAdapter } = require("../src/runtime/adapters/deepseek");
 const {
@@ -66,6 +72,7 @@ test("所有 Spine、语音与图标素材均完全内聚在当前项目目录�
     "src/shittimQuotaWidget.patch.js",
     "src/runtime/config.js",
     "src/runtime/dialogue.js",
+    "src/runtime/cdp-quota.js",
     "src/runtime/quota-adapter.js",
     "src/widget/renderer.js",
     "scripts/package-runtime.mjs",
@@ -77,7 +84,7 @@ test("所有 Spine、语音与图标素材均完全内聚在当前项目目录�
   }
 });
 
-test("配置规范化与安全默认值校验（默认静音、默认开启本机随行服务剩余额度）", () => {
+test("配置规范化与安全默认值校验（默认静音、默认纯净只读、支持可选日预算）", () => {
   const cfg = normalizeConfig({
     scale: 999,
     voiceVolume: 2.5,
@@ -85,11 +92,17 @@ test("配置规范化与安全默认值校验（默认静音、默认开启本�
     displayMode: "unknown",
     bubblePage: "talk",
     dialogueLang: "invalid",
+    agyDailyTokenBudget: 5_000_000,
+    codexDailyTokenBudget: -100,
     manualFiveHour: 120,
   });
   assert.equal(cfg.enabled, true);
   assert.equal(cfg.voiceEnabled, false);
-  assert.equal(cfg.localRpcEnabled, true);
+  assert.equal(cfg.cdpQuotaEnabled, true);
+  assert.equal(cfg.cdpPort, 9222);
+  assert.equal(cfg.localRpcEnabled, false);
+  assert.equal(cfg.agyDailyTokenBudget, 5_000_000);
+  assert.equal(cfg.codexDailyTokenBudget, 0);
   assert.equal(cfg.scale, 360);
   assert.equal(cfg.voiceVolume, 1);
   assert.equal(cfg.characterMode, "auto");
@@ -163,45 +176,89 @@ test("本机用量账本去重、汇总与缓存命中率计算", () => {
   }
 });
 
-test("独立模式可选额度适配器：默认纯净模式绝不调用本机 RPC，开启后可解析本机随行服务", async () => {
-  let rpcCalled = false;
-  let rpcEnabled = false;
+test("本机 CDP 额度适配器：严格回环校验、长连接复用、手动预热与离线降级", async () => {
+  assert.equal(isLoopbackWsUrl("ws://127.0.0.1:9222/devtools/page/1"), true);
+  assert.equal(isLoopbackWsUrl("ws://localhost:9222/devtools/page/1"), true);
+  assert.equal(isLoopbackWsUrl("ws://example.com:9222/devtools/page/1"), false);
+  assert.equal(isLoopbackWsUrl("wss://127.0.0.1:9222/devtools/page/1"), false);
 
-  const adapter = new HybridQuotaAdapter({
-    isLocalRpcEnabled: () => rpcEnabled,
-    detectService: async () => {
-      rpcCalled = true;
-      return { pid: 123, port: 45678, token: "abc" };
-    },
-    fetchService: async () => ({
-      userStatus: {
-        cascadeModelConfigData: {
-          clientModelConfigs: [
-            { label: "Gemini 4 Neon (High)", quotaInfo: { remainingFraction: 0.72 } },
-            { label: "Gemini 3.8 Flash", quotaInfo: { remainingFraction: 0.91 } },
-          ],
-        },
+  // 目标筛选应排除挂件自身窗口
+  const picked = pickAntigravityPageTarget([
+    { type: "page", title: "SHITTIM CHEST // 额度挂件", url: "http://127.0.0.1:5000/", webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/page/self" },
+    { type: "page", title: "Antigravity", url: "http://127.0.0.1:18080/app", webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/page/host" },
+  ]);
+  assert.equal(picked?.webSocketDebuggerUrl, "ws://127.0.0.1:9222/devtools/page/host");
+
+  // 验证 DevToolsActivePort 发现逻辑
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shittim_cdp_"));
+  const portFile = path.join(tmpDir, "DevToolsActivePort");
+  try {
+    fs.writeFileSync(portFile, "19222\n/devtools/browser/abc\n", "utf8");
+    const found = await discoverCdpTarget({
+      activePortFiles: [portFile],
+      fallbackPort: 9222,
+      fetchJson: async (port) => {
+        if (port !== 19222) throw new Error("not open");
+        return [{ type: "page", title: "Antigravity", url: "http://127.0.0.1:3000/", webSocketDebuggerUrl: "ws://127.0.0.1:19222/devtools/page/1" }];
       },
+    });
+    assert.equal(found?.port, 19222);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 验证长连接复用 + HybridQuotaAdapter 启用/关闭降级
+  let clientCreated = 0;
+  class MockCdpClient {
+    constructor(url) {
+      clientCreated += 1;
+      this.url = url;
+      this.isOpen = true;
+      this.ready = Promise.resolve();
+    }
+    async evaluate() {
+      return { cacheAvailable: true, fiveHour: 72.5, weekly: 88, fetchedAt: 1700000000000 };
+    }
+    close() {
+      this.isOpen = false;
+    }
+  }
+
+  const reader = new CdpQuotaReader({
+    discover: async () => ({
+      port: 9222,
+      target: { webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/page/mock" },
     }),
+    ClientCtor: MockCdpClient,
+  });
+
+  let cdpOn = true;
+  const adapter = new HybridQuotaAdapter({
+    isCdpEnabled: () => cdpOn,
+    cdpReader: reader,
   });
   adapter.active = true;
 
-  // 默认关闭 localRpcEnabled 时绝不调用 detectService
   await adapter.tick();
-  assert.equal(rpcCalled, false);
+  assert.equal(adapter.snapshot.source, "cdp");
+  assert.equal(adapter.snapshot.fiveHour, 72.5);
+  assert.equal(adapter.snapshot.weekly, 88);
+  assert.equal(clientCreated, 1);
+
+  // 第二次采样应复用同一长连接，不重复新建客户端
+  await adapter.tick();
+  assert.equal(clientCreated, 1);
+
+  // 关闭 CDP 后平滑退回纯净只读模式
+  cdpOn = false;
+  await adapter.tick();
   assert.equal(adapter.snapshot.source, "readonly");
-  assert.equal(adapter.snapshot.online, false);
+  assert.equal(adapter.snapshot.fiveHour, null);
+  adapter.stop();
 
-  // 显式开启后可拉取本机随行服务
-  rpcEnabled = true;
-  await adapter.tick();
-  assert.equal(rpcCalled, true);
-  assert.equal(adapter.snapshot.source, "local-service");
-  assert.equal(adapter.snapshot.fiveHour, 72);
-  assert.equal(adapter.snapshot.weekly, 91);
-
-  const parsedEmpty = parseLocalServiceQuota({});
-  assert.equal(parsedEmpty, null);
+  assert.equal(computeBudgetRemainingPercent(0, 0), null);
+  assert.equal(computeBudgetRemainingPercent(250_000, 1_000_000), 75);
+  assert.equal(computeBudgetRemainingPercent(1_500_000, 1_000_000), 0);
 });
 
 test("CodexAdapter 解析纯数值 token_count、rate_limits 并去重重复累计快照", () => {

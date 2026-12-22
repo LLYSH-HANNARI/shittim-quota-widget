@@ -40,11 +40,15 @@ const DEFAULT_CONFIG = Object.freeze({
   voiceEnabled: false, // 默认静音
   voiceLang: "jp", // "jp" | "zh"
   voiceVolume: 0.55, // 0.0 - 1.0
-  localRpcEnabled: true, // 默认开启本机 127.0.0.1 随行服务剩余额度查询（可在面板关闭，绝不触碰 OAuth/外网）
+  cdpQuotaEnabled: true, // 默认开启本机 CDP（127.0.0.1）只读同步 Antigravity 5H/1W 剩余额度
+  cdpPort: 9222, // CDP 回退端口（优先自动读 DevToolsActivePort）
+  localRpcEnabled: false, // 历史兼容保留字段
   manualQuotaEnabled: false,
   manualFiveHour: null,
   manualWeekly: null,
-  dshDailyTokenBudget: 0, // 0 = 展示纯今日 Token；>0 = 显示相对自定义日预算的剩余百分比条
+  agyDailyTokenBudget: 0, // 0 = 展示纯实时用量；>0 = 按今日消耗计算剩余百分比条
+  codexDailyTokenBudget: 0, // 0 = 优先用官方 rate_limits，无记录时展示实时用量；>0 = 预算余量条
+  dshDailyTokenBudget: 0, // 历史兼容字段（DSH 暂无 Token Plan）
   easterEggEnabled: true,
   easterEggCooldownMs: 30 * 60 * 1000, // 30 分钟同组合冷却
   autoStartWithHarnesses: false, // 随 Antigravity / Codex / DSH 自启动总开关
@@ -158,6 +162,11 @@ function normalizeConfig(raw) {
   cfg.voiceLang = ["jp", "zh"].includes(src.voiceLang) ? src.voiceLang : DEFAULT_CONFIG.voiceLang;
   cfg.voiceVolume =
     Math.round(clampNumber(src.voiceVolume, 0, 1, DEFAULT_CONFIG.voiceVolume) * 100) / 100;
+  cfg.cdpQuotaEnabled =
+    typeof src.cdpQuotaEnabled === "boolean"
+      ? src.cdpQuotaEnabled
+      : DEFAULT_CONFIG.cdpQuotaEnabled;
+  cfg.cdpPort = Math.round(clampNumber(src.cdpPort, 1024, 65535, DEFAULT_CONFIG.cdpPort));
   cfg.localRpcEnabled =
     typeof src.localRpcEnabled === "boolean" ? src.localRpcEnabled : DEFAULT_CONFIG.localRpcEnabled;
   cfg.manualQuotaEnabled =
@@ -166,6 +175,12 @@ function normalizeConfig(raw) {
       : DEFAULT_CONFIG.manualQuotaEnabled;
   cfg.manualFiveHour = normalizeOptionalPercent(src.manualFiveHour);
   cfg.manualWeekly = normalizeOptionalPercent(src.manualWeekly);
+  cfg.agyDailyTokenBudget = Math.round(
+    clampNumber(src.agyDailyTokenBudget, 0, 500_000_000, DEFAULT_CONFIG.agyDailyTokenBudget)
+  );
+  cfg.codexDailyTokenBudget = Math.round(
+    clampNumber(src.codexDailyTokenBudget, 0, 500_000_000, DEFAULT_CONFIG.codexDailyTokenBudget)
+  );
   cfg.dshDailyTokenBudget = Math.round(
     clampNumber(src.dshDailyTokenBudget, 0, 500_000_000, DEFAULT_CONFIG.dshDailyTokenBudget)
   );

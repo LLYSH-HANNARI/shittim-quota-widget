@@ -204,7 +204,14 @@ body {
 }
 
 .hud-body {
-  padding: 8px 10px 9px;
+  padding: 7px 9px 8px;
+  max-height: max(120px, calc(100vh - var(--char-width) * 1.42 - 118px));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.hud-body::-webkit-scrollbar {
+  display: none;
 }
 
 .hud-page[hidden] {
@@ -219,13 +226,24 @@ body {
 .quota-overview {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 5px;
+  gap: 5px;
+  margin-bottom: 4px;
 }
 
 .quota-overview[hidden],
 #quotaSingle[hidden],
-#quotaNoPlan[hidden] {
+#quotaSingleBars[hidden],
+#quotaSingleSummary[hidden],
+#quotaItem2[hidden],
+#quotaNoPlan[hidden],
+#ovAgyBars[hidden],
+#ovAgySummary[hidden],
+#ovAgyRow2[hidden],
+#ovCodexBars[hidden],
+#ovCodexSummary[hidden],
+#ovCodexRow2[hidden],
+#compactDivider[hidden],
+#compactPill2[hidden] {
   display: none !important;
 }
 
@@ -239,7 +257,31 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
+}
+
+.quota-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.quota-sum-main {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.quota-sum-sub {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.quota-single-summary {
+  padding: 2px 0 4px;
 }
 
 .quota-group-name {

@@ -37,70 +37,89 @@
         </div>
 
         <div class="hud-body">
-          <!-- 第 1 页：剩余额度（严格仅显示有 Token Plan 的 AGY & Codex 剩余百分比） -->
+          <!-- 第 1 页：额度与余量（真实剩余 % 优先，无官方 % 且未设预算时智能降级为实时摘要） -->
           <div id="pageQuota" class="hud-page">
-            <!-- 1A. 总览并列视图：同屏展示 AGY + Codex 剩余百分比 -->
+            <!-- 1A. 总览并列视图：同屏展示 AGY + Codex -->
             <div id="quotaOverview" class="quota-overview" hidden>
               <div class="quota-group">
                 <div class="quota-group-head">
                   <span class="quota-group-name">Antigravity</span>
-                  <span id="ovAgySrc" class="quota-group-tag">本机随行服务</span>
+                  <span id="ovAgySrc" class="quota-group-tag">本地只读</span>
                 </div>
-                <div class="quota-mini-row">
-                  <span id="ovAgyL1" class="quota-mini-label">主力</span>
-                  <div id="ovAgyT1" class="quota-track" data-level="unknown"><div id="ovAgyF1" class="quota-fill" style="width:100%"></div></div>
-                  <span id="ovAgyP1" class="quota-mini-pct" data-level="unknown">—</span>
+                <div id="ovAgyBars">
+                  <div class="quota-mini-row">
+                    <span id="ovAgyL1" class="quota-mini-label">5H</span>
+                    <div id="ovAgyT1" class="quota-track" data-level="unknown"><div id="ovAgyF1" class="quota-fill" style="width:100%"></div></div>
+                    <span id="ovAgyP1" class="quota-mini-pct" data-level="unknown">—</span>
+                  </div>
+                  <div id="ovAgyRow2" class="quota-mini-row">
+                    <span id="ovAgyL2" class="quota-mini-label">1W</span>
+                    <div id="ovAgyT2" class="quota-track" data-level="unknown"><div id="ovAgyF2" class="quota-fill" style="width:100%"></div></div>
+                    <span id="ovAgyP2" class="quota-mini-pct" data-level="unknown">—</span>
+                  </div>
                 </div>
-                <div class="quota-mini-row">
-                  <span id="ovAgyL2" class="quota-mini-label">快速</span>
-                  <div id="ovAgyT2" class="quota-track" data-level="unknown"><div id="ovAgyF2" class="quota-fill" style="width:100%"></div></div>
-                  <span id="ovAgyP2" class="quota-mini-pct" data-level="unknown">—</span>
+                <div id="ovAgySummary" class="quota-summary-row" hidden>
+                  <span id="ovAgySumLeft" class="quota-sum-main">今日 —</span>
+                  <span id="ovAgySumRight" class="quota-sum-sub">本周 —</span>
                 </div>
               </div>
               <div class="quota-group">
                 <div class="quota-group-head">
                   <span class="quota-group-name">Codex</span>
-                  <span id="ovCodexSrc" class="quota-group-tag">本地日志</span>
+                  <span id="ovCodexSrc" class="quota-group-tag">本地只读</span>
                 </div>
-                <div class="quota-mini-row">
-                  <span class="quota-mini-label">5H</span>
-                  <div id="ovCodexT1" class="quota-track" data-level="unknown"><div id="ovCodexF1" class="quota-fill" style="width:100%"></div></div>
-                  <span id="ovCodexP1" class="quota-mini-pct" data-level="unknown">—</span>
+                <div id="ovCodexBars">
+                  <div class="quota-mini-row">
+                    <span id="ovCodexL1" class="quota-mini-label">5H</span>
+                    <div id="ovCodexT1" class="quota-track" data-level="unknown"><div id="ovCodexF1" class="quota-fill" style="width:100%"></div></div>
+                    <span id="ovCodexP1" class="quota-mini-pct" data-level="unknown">—</span>
+                  </div>
+                  <div id="ovCodexRow2" class="quota-mini-row">
+                    <span id="ovCodexL2" class="quota-mini-label">1W</span>
+                    <div id="ovCodexT2" class="quota-track" data-level="unknown"><div id="ovCodexF2" class="quota-fill" style="width:100%"></div></div>
+                    <span id="ovCodexP2" class="quota-mini-pct" data-level="unknown">—</span>
+                  </div>
                 </div>
-                <div class="quota-mini-row">
-                  <span class="quota-mini-label">1W</span>
-                  <div id="ovCodexT2" class="quota-track" data-level="unknown"><div id="ovCodexF2" class="quota-fill" style="width:100%"></div></div>
-                  <span id="ovCodexP2" class="quota-mini-pct" data-level="unknown">—</span>
+                <div id="ovCodexSummary" class="quota-summary-row" hidden>
+                  <span id="ovCodexSumLeft" class="quota-sum-main">今日 —</span>
+                  <span id="ovCodexSumRight" class="quota-sum-sub">本周 —</span>
                 </div>
               </div>
             </div>
 
             <!-- 1B. 单端详细视图（AGY / Codex） -->
             <div id="quotaSingle">
-              <div class="quota-item">
-                <div class="quota-row-head">
-                  <span id="quotaLabel1" class="quota-label">5 小时</span>
-                  <span id="quotaPct1" class="quota-pct" data-level="unknown">—</span>
+              <div id="quotaSingleBars">
+                <div class="quota-item">
+                  <div class="quota-row-head">
+                    <span id="quotaLabel1" class="quota-label">5 小时</span>
+                    <span id="quotaPct1" class="quota-pct" data-level="unknown">—</span>
+                  </div>
+                  <div id="quotaTrack1" class="quota-track" data-known="false" data-level="unknown">
+                    <div id="quotaFill1" class="quota-fill" style="width: 100%"></div>
+                  </div>
                 </div>
-                <div id="quotaTrack1" class="quota-track" data-known="false" data-level="unknown">
-                  <div id="quotaFill1" class="quota-fill" style="width: 100%"></div>
+                <div id="quotaItem2" class="quota-item">
+                  <div class="quota-row-head">
+                    <span id="quotaLabel2" class="quota-label">1 周</span>
+                    <span id="quotaPct2" class="quota-pct" data-level="unknown">—</span>
+                  </div>
+                  <div id="quotaTrack2" class="quota-track" data-known="false" data-level="unknown">
+                    <div id="quotaFill2" class="quota-fill" style="width: 100%"></div>
+                  </div>
                 </div>
               </div>
-              <div class="quota-item">
-                <div class="quota-row-head">
-                  <span id="quotaLabel2" class="quota-label">1 周</span>
-                  <span id="quotaPct2" class="quota-pct" data-level="unknown">—</span>
-                </div>
-                <div id="quotaTrack2" class="quota-track" data-known="false" data-level="unknown">
-                  <div id="quotaFill2" class="quota-fill" style="width: 100%"></div>
-                </div>
+              <div id="quotaSingleSummary" class="quota-single-summary" hidden>
+                <div id="quotaSingleBig" class="usage-big-num">—</div>
+                <div id="quotaSingleSub" class="usage-detail">今日 — 步 · 本周 —</div>
               </div>
             </div>
 
             <!-- 1C. DSH 无 Token Plan 明确说明 -->
             <div id="quotaNoPlan" class="quota-no-plan" hidden>
-              <div class="quota-no-plan-title">DeepSeek Harness 暂无 Token Plan 额度</div>
-              <div class="hud-caption">DSH 按实际 Token 计费，无周期剩余百分比。请切换第 2 页「Token 用量」查看今日 / 本周 / 本月消耗。</div>
+              <div class="quota-no-plan-title">DeepSeek Harness 暂无 Token Plan</div>
+              <div id="quotaDshLive" class="usage-detail">今日 — · 0 步</div>
+              <div class="hud-caption">按实际消耗计费，详细拆解请切第 2 页「Token 消耗统计」。</div>
             </div>
 
             <div id="quotaCaption" class="hud-caption"></div>
@@ -164,15 +183,15 @@
     <div id="compactBar" class="compact-bar interactive" title="点击展开详细面板 · 右键打开菜单">
       <div id="compactQuotaWrap" class="compact-quota-wrap">
         <div class="compact-pill">
-          <span id="compactName1" class="compact-name">M1</span>
+          <span id="compactName1" class="compact-name">5H</span>
           <div id="compactTrack1" class="compact-track" data-level="unknown">
             <div id="compactFill1" class="compact-fill" style="width: 100%"></div>
           </div>
           <span id="compactPct1" class="compact-pct" data-level="unknown">—</span>
         </div>
-        <div class="compact-divider"></div>
-        <div class="compact-pill">
-          <span id="compactName2" class="compact-name">M2</span>
+        <div id="compactDivider" class="compact-divider"></div>
+        <div id="compactPill2" class="compact-pill">
+          <span id="compactName2" class="compact-name">1W</span>
           <div id="compactTrack2" class="compact-track" data-level="unknown">
             <div id="compactFill2" class="compact-fill" style="width: 100%"></div>
           </div>
@@ -180,7 +199,7 @@
         </div>
       </div>
       <div id="compactTextOnly" class="compact-text-only" hidden>
-        <span class="compact-name">DSH</span>
+        <span id="compactTextBadge" class="compact-name">AGY</span>
         <span id="compactTextVal" class="compact-text-val">今日 —</span>
       </div>
     </div>

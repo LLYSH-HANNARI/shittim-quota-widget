@@ -66,5 +66,7 @@ Thumbs.db
 ehthumbs.db
 desktop.ini
 
-# ==================== 本地文档（保留原有配置） ====================
+# ==================== 本地文档与代码索引（不上传） ====================
 docs/
+REPO_INDEX.md
+scripts/repo-index.mjs

@@ -721,52 +721,162 @@ import { spine } from "/vendor/spine-player.js";
     return l;
   }
 
+  function computeBudgetPct(usedTokens, dailyBudget) {
+    const budget = Number(dailyBudget);
+    if (!Number.isFinite(budget) || budget <= 0) return null;
+    const used = Math.max(0, Number(usedTokens) || 0);
+    return Math.round(Math.max(0, Math.min(100, (1 - used / budget) * 100)) * 10) / 10;
+  }
+
   function getAgyQuotaInfo() {
     const cfg = snapshot?.config || {};
     const agyQ = snapshot?.quotaWindows || {};
+    const bucket = getActiveLedgerBucket("antigravity");
+    const todayTok = bucket.todayTokens?.total ?? 0;
+    const weekTok = bucket.weekTokens?.total ?? 0;
+    const todaySteps = bucket.todaySteps ?? 0;
+
     if (cfg.manualQuotaEnabled) {
       return {
+        mode: "percent",
         v1: cfg.manualFiveHour,
         v2: cfg.manualWeekly,
+        hasSecond: true,
         label1: "5 小时（手动）",
         label2: "1 周（手动）",
         short1: "5H",
         short2: "1W",
-        tag: "手动记录",
-        caption: "当前为手动记录 · 可在控制面板切回自动获取",
+        tag: "手动校准",
+        todayTok,
+        weekTok,
+        todaySteps,
+        caption: "当前为手动校准剩余 % · 可在控制面板随时调整",
       };
     }
-    const online = agyQ.source === "local-service" && agyQ.online;
+
+    const hasCdpPct =
+      agyQ.source === "cdp" && (agyQ.fiveHour !== null || agyQ.weekly !== null);
+    if (hasCdpPct) {
+      return {
+        mode: "percent",
+        v1: agyQ.fiveHour,
+        v2: agyQ.weekly,
+        hasSecond: agyQ.weekly !== null,
+        label1: agyQ.model1Label || "5 小时",
+        label2: agyQ.model2Label || "1 周",
+        short1: "5H",
+        short2: "1W",
+        tag: agyQ.stale ? "CDP 缓存" : "CDP 已同步",
+        todayTok,
+        weekTok,
+        todaySteps,
+        caption: agyQ.stale
+          ? "Antigravity 本机 CDP 缓存 · 点 ↻ 可立即刷新"
+          : "Antigravity 本机 CDP 实时同步 · 127.0.0.1 纯只读",
+      };
+    }
+
+    const budget = Number(cfg.agyDailyTokenBudget || 0);
+    const budgetPct = computeBudgetPct(todayTok, budget);
+    if (budgetPct !== null) {
+      return {
+        mode: "percent",
+        v1: budgetPct,
+        v2: null,
+        hasSecond: false,
+        label1: `日预算余量 (${fmtCompactTok(budget)})`,
+        label2: "",
+        short1: "AGY",
+        short2: "",
+        tag: `日预算 ${fmtCompactTok(budget)}`,
+        todayTok,
+        weekTok,
+        todaySteps,
+        caption: `今日已用 ${fmtCompactTok(todayTok)} · 纯本地日志实时换算`,
+      };
+    }
+
+    const cdpOnlineNoCache = agyQ.source === "cdp" && agyQ.online;
     return {
-      v1: agyQ.fiveHour,
-      v2: agyQ.weekly,
-      label1: agyQ.model1Label || "主力模型",
-      label2: agyQ.model2Label || "快速模型",
-      short1: agyQ.source === "local-service" ? "M1" : "5H",
-      short2: agyQ.source === "local-service" ? "M2" : "1W",
-      tag: online ? "已同步" : cfg.localRpcEnabled ? "等待随行服务" : "服务已关闭",
-      caption: online
-        ? "Antigravity 本机随行服务剩余额度 · 127.0.0.1 纯本地"
-        : cfg.localRpcEnabled
-          ? "暂未检测到 Antigravity 本机随行服务响应（请确认 AGY 已启动）"
-          : "已在面板关闭本机随行服务查询 · 开启即可显示剩余百分比",
+      mode: "summary",
+      v1: null,
+      v2: null,
+      hasSecond: false,
+      label1: "",
+      label2: "",
+      short1: "AGY",
+      short2: "",
+      tag: cdpOnlineNoCache ? "CDP 待点 ↻" : "纯本地日志",
+      todayTok,
+      weekTok,
+      todaySteps,
+      caption: cdpOnlineNoCache
+        ? "已连上本机 CDP · 点右上角 ↻ 即可一键刷新 5H/1W 剩余 %"
+        : "纯本地统计 · 带 --remote-debugging-port=9222 启动 AGY 可同步剩余 %",
     };
   }
 
   function getCodexQuotaInfo() {
+    const cfg = snapshot?.config || {};
     const codexQ = snapshot?.codexQuota || {};
+    const bucket = getActiveLedgerBucket("codex");
+    const todayTok = bucket.todayTokens?.total ?? 0;
+    const weekTok = bucket.weekTokens?.total ?? 0;
+    const todaySteps = bucket.todaySteps ?? 0;
     const hasLimits = codexQ.fiveHour !== null || codexQ.weekly !== null;
+
+    if (hasLimits) {
+      return {
+        mode: "percent",
+        v1: codexQ.fiveHour ?? null,
+        v2: codexQ.weekly ?? null,
+        hasSecond: codexQ.weekly !== null,
+        label1: codexQ.model1Label || "5 小时窗口",
+        label2: codexQ.model2Label || "1 周窗口",
+        short1: "5H",
+        short2: "1W",
+        tag: "官方日志",
+        todayTok,
+        weekTok,
+        todaySteps,
+        caption: "Codex 本地日志 rate_limits 剩余额度 · 纯净只读",
+      };
+    }
+
+    const budget = Number(cfg.codexDailyTokenBudget || 0);
+    const budgetPct = computeBudgetPct(todayTok, budget);
+    if (budgetPct !== null) {
+      return {
+        mode: "percent",
+        v1: budgetPct,
+        v2: null,
+        hasSecond: false,
+        label1: `Codex 日预算余量 (${fmtCompactTok(budget)})`,
+        label2: "",
+        short1: "CDX",
+        short2: "",
+        tag: `日预算 ${fmtCompactTok(budget)}`,
+        todayTok,
+        weekTok,
+        todaySteps,
+        caption: `今日已用 ${fmtCompactTok(todayTok)} · 纯本地日志实时换算`,
+      };
+    }
+
     return {
-      v1: codexQ.fiveHour ?? null,
-      v2: codexQ.weekly ?? null,
-      label1: codexQ.model1Label || "5 小时窗口",
-      label2: codexQ.model2Label || "1 周窗口",
-      short1: "5H",
-      short2: "1W",
-      tag: hasLimits ? "本地日志" : "暂无限额记录",
-      caption: hasLimits
-        ? "Codex 本地日志 rate_limits 剩余额度 · 纯净只读"
-        : "近期 Codex 会话日志未返回 rate_limits 窗口（仅记录有 Token Plan 的会话）",
+      mode: "summary",
+      v1: null,
+      v2: null,
+      hasSecond: false,
+      label1: "",
+      label2: "",
+      short1: "CDX",
+      short2: "",
+      tag: "纯本地日志",
+      todayTok,
+      weekTok,
+      todaySteps,
+      caption: "有官方 rate_limits 时自动显示剩余 % · 也可在面板设日预算",
     };
   }
 
@@ -822,7 +932,7 @@ import { spine } from "/vendor/spine-player.js";
       dot.hidden = true;
     }
 
-    // 底部常驻紧凑条：AGY/Codex 展示剩余 % 进度条；DSH 无 Token Plan 切为简洁文字胶囊
+    // 底部常驻紧凑条：有真实剩余 %（官方 rate_limits / 手动校准 / 日预算）时画进度条，否则干净展示今日实时 Token
     compactBar.hidden = !cfg.compactBarVisible;
     const activeH =
       selectedHarness !== "all"
@@ -833,15 +943,27 @@ import { spine } from "/vendor/spine-player.js";
       $("compactQuotaWrap").hidden = true;
       $("compactTextOnly").hidden = false;
       const dshBucket = getActiveLedgerBucket("deepseek");
+      $("compactTextBadge").textContent = "DSH";
       $("compactTextVal").textContent = `今日 ${fmtCompactTok(dshBucket.todayTokens?.total ?? 0)}`;
     } else {
-      $("compactQuotaWrap").hidden = false;
-      $("compactTextOnly").hidden = true;
       const qInfo = activeH === "codex" ? getCodexQuotaInfo() : getAgyQuotaInfo();
-      $("compactName1").textContent = qInfo.short1;
-      $("compactName2").textContent = qInfo.short2;
-      setProgressVisual("compactTrack1", "compactFill1", "compactPct1", qInfo.v1);
-      setProgressVisual("compactTrack2", "compactFill2", "compactPct2", qInfo.v2);
+      if (qInfo.mode === "percent") {
+        $("compactQuotaWrap").hidden = false;
+        $("compactTextOnly").hidden = true;
+        $("compactName1").textContent = qInfo.short1;
+        setProgressVisual("compactTrack1", "compactFill1", "compactPct1", qInfo.v1);
+        $("compactDivider").hidden = !qInfo.hasSecond;
+        $("compactPill2").hidden = !qInfo.hasSecond;
+        if (qInfo.hasSecond) {
+          $("compactName2").textContent = qInfo.short2;
+          setProgressVisual("compactTrack2", "compactFill2", "compactPct2", qInfo.v2);
+        }
+      } else {
+        $("compactQuotaWrap").hidden = true;
+        $("compactTextOnly").hidden = false;
+        $("compactTextBadge").textContent = activeH === "codex" ? "Codex" : "AGY";
+        $("compactTextVal").textContent = `今日 ${fmtCompactTok(qInfo.todayTok)}`;
+      }
     }
 
     // 顶部 3 页 HUD 面板显隐
@@ -868,40 +990,67 @@ import { spine } from "/vendor/spine-player.js";
       const agy = getAgyQuotaInfo();
       const codex = getCodexQuotaInfo();
 
+      const renderOverviewGroup = (prefix, info) => {
+        $(`${prefix}Src`).textContent = info.tag;
+        if (info.mode === "percent") {
+          $(`${prefix}Bars`).hidden = false;
+          $(`${prefix}Summary`).hidden = true;
+          $(`${prefix}L1`).textContent = fmtShortModel(info.short1, "余量");
+          setProgressVisual(`${prefix}T1`, `${prefix}F1`, `${prefix}P1`, info.v1);
+          $(`${prefix}Row2`).hidden = !info.hasSecond;
+          if (info.hasSecond) {
+            $(`${prefix}L2`).textContent = fmtShortModel(info.short2, "1W");
+            setProgressVisual(`${prefix}T2`, `${prefix}F2`, `${prefix}P2`, info.v2);
+          }
+        } else {
+          $(`${prefix}Bars`).hidden = true;
+          $(`${prefix}Summary`).hidden = false;
+          $(`${prefix}SumLeft`).textContent = `今日 ${fmtCompactTok(info.todayTok)} · ${info.todaySteps}步`;
+          $(`${prefix}SumRight`).textContent = `本周 ${fmtCompactTok(info.weekTok)}`;
+        }
+      };
+
       if (selectedHarness === "all") {
-        $("hudTitle").textContent = "剩余额度 · 总览";
+        $("hudTitle").textContent = "额度与余量 · 总览";
         $("quotaOverview").hidden = false;
         $("quotaSingle").hidden = true;
         $("quotaNoPlan").hidden = true;
 
-        $("ovAgySrc").textContent = agy.tag;
-        $("ovAgyL1").textContent = fmtShortModel(agy.label1, "主力");
-        $("ovAgyL2").textContent = fmtShortModel(agy.label2, "快速");
-        setProgressVisual("ovAgyT1", "ovAgyF1", "ovAgyP1", agy.v1);
-        setProgressVisual("ovAgyT2", "ovAgyF2", "ovAgyP2", agy.v2);
+        renderOverviewGroup("ovAgy", agy);
+        renderOverviewGroup("ovCodex", codex);
 
-        $("ovCodexSrc").textContent = codex.tag;
-        setProgressVisual("ovCodexT1", "ovCodexF1", "ovCodexP1", codex.v1);
-        setProgressVisual("ovCodexT2", "ovCodexF2", "ovCodexP2", codex.v2);
-
-        $("quotaCaption").textContent = "仅展示含 Token Plan 平台的剩余 %（DSH 请至第 2 页看用量）";
+        $("quotaCaption").textContent = "有官方 % 或日预算时显示余量条 · DSH 请看第 2 页";
       } else if (selectedHarness === "deepseek") {
+        const dshBucket = getActiveLedgerBucket("deepseek");
         $("hudTitle").textContent = "DeepSeek · 无 Token Plan";
         $("quotaOverview").hidden = true;
         $("quotaSingle").hidden = true;
         $("quotaNoPlan").hidden = false;
+        $("quotaDshLive").textContent = `今日 ${fmtCompactTok(dshBucket.todayTokens?.total ?? 0)} · ${dshBucket.todaySteps || 0} 步`;
         $("quotaCaption").textContent = "";
       } else {
         const q = selectedHarness === "codex" ? codex : agy;
-        $("hudTitle").textContent = `${HARNESS_LABELS[selectedHarness]} · 剩余额度`;
+        $("hudTitle").textContent = `${HARNESS_LABELS[selectedHarness]} · ${q.mode === "percent" ? "剩余额度" : "实时概况"}`;
         $("quotaOverview").hidden = true;
         $("quotaSingle").hidden = false;
         $("quotaNoPlan").hidden = true;
 
-        $("quotaLabel1").textContent = q.label1;
-        $("quotaLabel2").textContent = q.label2;
-        setProgressVisual("quotaTrack1", "quotaFill1", "quotaPct1", q.v1);
-        setProgressVisual("quotaTrack2", "quotaFill2", "quotaPct2", q.v2);
+        if (q.mode === "percent") {
+          $("quotaSingleBars").hidden = false;
+          $("quotaSingleSummary").hidden = true;
+          $("quotaLabel1").textContent = q.label1;
+          setProgressVisual("quotaTrack1", "quotaFill1", "quotaPct1", q.v1);
+          $("quotaItem2").hidden = !q.hasSecond;
+          if (q.hasSecond) {
+            $("quotaLabel2").textContent = q.label2;
+            setProgressVisual("quotaTrack2", "quotaFill2", "quotaPct2", q.v2);
+          }
+        } else {
+          $("quotaSingleBars").hidden = true;
+          $("quotaSingleSummary").hidden = false;
+          $("quotaSingleBig").textContent = `${fmtCompactTok(q.todayTok)} tok`;
+          $("quotaSingleSub").textContent = `今日 ${q.todaySteps} 步 · 本周 ${fmtCompactTok(q.weekTok)} tok`;
+        }
         $("quotaCaption").textContent = q.caption;
       }
     } else if (selectedPage === "usage") {

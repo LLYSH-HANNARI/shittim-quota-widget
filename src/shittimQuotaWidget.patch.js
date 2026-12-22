@@ -50,7 +50,7 @@ const { UsageLedger } = require("./runtime/ledger");
 const { TranscriptAdapter } = require("./runtime/transcript-adapter");
 const { CodexAdapter } = require("./runtime/adapters/codex");
 const { DeepSeekAdapter } = require("./runtime/adapters/deepseek");
-const { HybridQuotaAdapter } = require("./runtime/quota-adapter");
+const { HybridQuotaAdapter, computeBudgetRemainingPercent } = require("./runtime/quota-adapter");
 const { getCharacterSpec } = require("./runtime/dialogue");
 const { resolveMultiHarnessTheme } = require("./runtime/theme-resolver");
 const { MultiHarnessEasterEgg } = require("./runtime/easter-egg");
@@ -458,7 +458,8 @@ function computeWindowDims(scale) {
   const s = Math.round(Math.max(140, Math.min(360, Number(scale) || 210)));
   return {
     width: Math.max(324, s + 96),
-    height: Math.round(s * 1.42) + 240,
+    // 角色上方预留充足空间（约 264px+），彻底杜绝详细面板标题栏与页码被窗口上沿截断
+    height: Math.round(s * 1.42) + 320,
   };
 }
 
@@ -577,14 +578,22 @@ function publishSnapshot() {
 function syncQuotaWarningState() {
   if (!sm) return;
   if (!["idle", "warning"].includes(sm.persistentState)) return;
-  const vals = config.manualQuotaEnabled
-    ? [config.manualFiveHour, config.manualWeekly]
-    : [
-        quotaAdapter.snapshot.fiveHour,
-        quotaAdapter.snapshot.weekly,
-        codexAdapter?.quotaSnapshot?.fiveHour ?? null,
-        codexAdapter?.quotaSnapshot?.weekly ?? null,
-      ];
+  const snap = ledger ? ledger.getSnapshot() : {};
+  const agyToday = snap?.byHarness?.antigravity?.todayTokens?.total ?? 0;
+  const codexToday = snap?.byHarness?.codex?.todayTokens?.total ?? 0;
+  const agyBudgetPct = computeBudgetRemainingPercent(agyToday, config.agyDailyTokenBudget);
+  const codexBudgetPct = computeBudgetRemainingPercent(codexToday, config.codexDailyTokenBudget);
+
+  const vals = [
+    ...(config.manualQuotaEnabled ? [config.manualFiveHour, config.manualWeekly] : []),
+    ...(quotaAdapter?.snapshot?.source === "cdp"
+      ? [quotaAdapter.snapshot.fiveHour, quotaAdapter.snapshot.weekly]
+      : []),
+    agyBudgetPct,
+    codexAdapter?.quotaSnapshot?.fiveHour ?? null,
+    codexAdapter?.quotaSnapshot?.weekly ?? null,
+    codexBudgetPct,
+  ];
   const low = vals.some((v) => typeof v === "number" && Number.isFinite(v) && v <= 20);
   sm.setPersistentState(low ? "warning" : "idle");
 }
@@ -1030,7 +1039,8 @@ function registerShortcuts() {
 }
 
 function applyConfigUpdate(partial, persist = true) {
-  const prevLocalRpc = config.localRpcEnabled;
+  const prevCdpEnabled = config.cdpQuotaEnabled;
+  const prevCdpPort = config.cdpPort;
   const prevPackDir = config.expressionPackDir;
   const prevDisplayMode = config.displayMode;
   const nextPartial = partial && typeof partial === "object" ? { ...partial } : {};
@@ -1067,7 +1077,10 @@ function applyConfigUpdate(partial, persist = true) {
   syncWindowPlacement();
   publishSnapshot();
 
-  if (config.localRpcEnabled !== prevLocalRpc && quotaAdapter) {
+  if (
+    (config.cdpQuotaEnabled !== prevCdpEnabled || config.cdpPort !== prevCdpPort) &&
+    quotaAdapter
+  ) {
     void quotaAdapter.tick();
   }
   return buildSnapshot();
@@ -1470,7 +1483,8 @@ function attachShittimQuotaWidget() {
       codexAdapter = new CodexAdapter();
       deepSeekAdapter = new DeepSeekAdapter();
       quotaAdapter = new HybridQuotaAdapter({
-        isLocalRpcEnabled: () => Boolean(config?.localRpcEnabled),
+        isCdpEnabled: () => Boolean(config?.cdpQuotaEnabled),
+        getCdpPort: () => Number(config?.cdpPort || 9222),
       });
       harnessMonitor = new HarnessMonitor({ runtimeContext });
 
@@ -1506,6 +1520,9 @@ function attachShittimQuotaWidget() {
             ledgerSaveTimer = setTimeout(() => ledger.save(), 1000);
             if (!step.historical && !rec.updated) {
               sm.handleTurnSuccess();
+              if (harnessName === "antigravity" && quotaAdapter) {
+                quotaAdapter.scheduleStepRefresh();
+              }
               if (widgetWin && !widgetWin.isDestroyed()) {
                 widgetWin.webContents.send("shittim-widget:step", rec);
               }

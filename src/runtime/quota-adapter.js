@@ -1,188 +1,49 @@
 "use strict";
 
 /**
- * 独立模式可选本机额度数据源适配器
+ * 混合额度状态适配器（本机 CDP 只读长连接 + 纯本地预算降级）
  *
- * 安全红线：
- * 1. 绝不触碰 Google OAuth Token / Cookie / 账号凭据文件；
- * 2. 绝不向任何外部云端服务器发额度探测请求；
- * 3. 默认模式（localRpcEnabled === false）为纯净只读日志模式，不发任何探测请求；
- * 4. 仅当用户在控制面板显式开启 localRpcEnabled 时，向本机回环 127.0.0.1 的
- *    Antigravity 随行语言服务查询模型剩余比例，不可用时平滑回退为空状态。
+ * 严格遵守红线：
+ * 1. 绝不触碰任何 OAuth Token / Cookie / auth.json / .credentials.yaml；
+ * 2. 绝不向外部云端服务器发请求，绝不保存聊天正文；
+ * 3. 当用户启用 cdpQuotaEnabled 且 Antigravity 开放了本机 CDP 端口时，通过 127.0.0.1 长连接
+ *    只读提取原生 Gemini Models 剩余百分比（5H / 1W）；
+ * 4. 当 CDP 不可用或被关闭时，静默平滑降级为纯本地日志 + 可选日预算/手动校准模式。
  */
 
 const { EventEmitter } = require("events");
-const { execFile } = require("child_process");
-const http = require("http");
+const { CdpQuotaReader } = require("./cdp-quota");
 
 /**
- * 探测本机 Antigravity 随行语言服务端口（仅在用户显式启用 localRpcEnabled 时调用）
+ * 根据今日已用 Token 与自定义日预算计算剩余百分比（0.0 - 100.0）
+ * @param {number} usedTokens
+ * @param {number} dailyBudget
+ * @returns {number|null}
  */
-function detectLocalService() {
-  return new Promise((resolve) => {
-    if (process.platform === "win32") {
-      execFile(
-        "powershell.exe",
-        [
-          "-NoProfile",
-          "-Command",
-          "Get-CimInstance Win32_Process -Filter \"name = 'agy.exe' or name = 'language_server.exe' or name = 'language_server_windows.exe'\" | Select-Object ProcessId, CommandLine | ConvertTo-Json",
-        ],
-        { timeout: 4500, windowsHide: true },
-        (err, stdout) => {
-          if (err || !stdout) return resolve(null);
-          try {
-            let list = JSON.parse(stdout);
-            if (!Array.isArray(list)) list = [list];
-            const agy = list.find(
-              (p) => p?.CommandLine && /--hub-port=\d+/.test(p.CommandLine)
-            );
-            const target =
-              agy ||
-              list.find(
-                (p) =>
-                  p?.CommandLine && /--extension_server_port=\d+/.test(p.CommandLine)
-              );
-            if (!target || !target.CommandLine) return resolve(null);
-            const portMatch = target.CommandLine.match(
-              /--(?:hub-port|extension_server_port)=(\d+)/
-            );
-            const tokenMatch = target.CommandLine.match(
-              /--csrf_token=([a-f0-9-]+)/i
-            );
-            if (portMatch && tokenMatch) {
-              return resolve({
-                pid: target.ProcessId,
-                port: Number(portMatch[1]),
-                token: tokenMatch[1],
-              });
-            }
-          } catch (_) {
-            // Ignore parse error
-          }
-          resolve(null);
-        }
-      );
-      return;
-    }
-
-    // macOS / Linux 兼容探测
-    execFile("ps", ["-ax", "-o", "pid=,command="], { timeout: 4000 }, (err, stdout) => {
-      if (err || !stdout) return resolve(null);
-      const lines = String(stdout).split(/\r?\n/);
-      for (const line of lines) {
-        if (!/(?:agy|language_server)/.test(line)) continue;
-        const portMatch = line.match(/--(?:hub-port|extension_server_port)=(\d+)/);
-        const tokenMatch = line.match(/--csrf_token=([a-f0-9-]+)/i);
-        if (portMatch && tokenMatch) {
-          return resolve({
-            pid: Number(line.trim().split(/\s+/)[0]) || 0,
-            port: Number(portMatch[1]),
-            token: tokenMatch[1],
-          });
-        }
-      }
-      resolve(null);
-    });
-  });
-}
-
-function fetchLocalServiceQuota(port, token) {
-  return new Promise((resolve, reject) => {
-    const postData = JSON.stringify({
-      metadata: { ideName: "antigravity", extensionName: "antigravity" },
-    });
-    const req = http.request(
-      {
-        hostname: "127.0.0.1",
-        port,
-        path: "/exa.language_server_pb.LanguageServerService/GetUserStatus",
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Content-Length": Buffer.byteLength(postData),
-          "Connect-Protocol-Version": "1",
-          "X-Codeium-Csrf-Token": token,
-        },
-        timeout: 4000,
-      },
-      (res) => {
-        let raw = "";
-        res.on("data", (chunk) => {
-          raw += chunk;
-        });
-        res.on("end", () => {
-          try {
-            resolve(JSON.parse(raw));
-          } catch (e) {
-            reject(e);
-          }
-        });
-      }
-    );
-    req.on("error", reject);
-    req.on("timeout", () => req.destroy(new Error("本机随行服务查询超时")));
-    req.write(postData);
-    req.end();
-  });
-}
-
-function parseLocalServiceQuota(response) {
-  if (!response?.userStatus) return null;
-  const configs =
-    response.userStatus.cascadeModelConfigData?.clientModelConfigs || [];
-  const quotaConfigs = configs.filter(
-    (c) => c?.quotaInfo && typeof c.quotaInfo.remainingFraction === "number"
-  );
-  if (!quotaConfigs.length) return null;
-
-  const models = quotaConfigs.map((c) => ({
-    label: c.label || "Unknown",
-    modelId: c.modelOrAlias?.model || "",
-    remainingFraction: c.quotaInfo.remainingFraction,
-    remainingPercentage: Math.round(c.quotaInfo.remainingFraction * 1000) / 10,
-    resetTime: c.quotaInfo.resetTime || null,
-  }));
-
-  const primary =
-    quotaConfigs.find((c) => /Neon|Argon|Pro|Opus/i.test(c.label || "")) ||
-    quotaConfigs[0];
-  const secondary =
-    quotaConfigs.find((c) => /Flash|Sonnet/i.test(c.label || "") && c !== primary) ||
-    quotaConfigs.find((c) => c !== primary) ||
-    primary;
-
-  const fiveHour = Math.round(primary.quotaInfo.remainingFraction * 1000) / 10;
-  const weekly = Math.round(secondary.quotaInfo.remainingFraction * 1000) / 10;
-
-  return {
-    fiveHour,
-    weekly,
-    fetchedAt: Date.now(),
-    online: true,
-    cached: false,
-    stale: false,
-    source: "local-service",
-    sourceName: "本机随行服务",
-    model1Label: String(primary.label || "主力模型").replace(/\s*\(.*?\)/g, ""),
-    model2Label: String(secondary.label || "快速模型").replace(/\s*\(.*?\)/g, ""),
-    model1Reset: primary.quotaInfo.resetTime || null,
-    model2Reset: secondary.quotaInfo.resetTime || null,
-    models,
-  };
+function computeBudgetRemainingPercent(usedTokens, dailyBudget) {
+  const budget = Number(dailyBudget);
+  if (!Number.isFinite(budget) || budget <= 0) return null;
+  const used = Math.max(0, Number(usedTokens) || 0);
+  const pct = Math.max(0, Math.min(100, (1 - used / budget) * 100));
+  return Math.round(pct * 10) / 10;
 }
 
 class HybridQuotaAdapter extends EventEmitter {
   /**
-   * @param {object} options
-   * @param {() => boolean} options.isLocalRpcEnabled
+   * @param {object} [options]
+   * @param {() => boolean} [options.isCdpEnabled]
+   * @param {() => number} [options.getCdpPort]
+   * @param {CdpQuotaReader} [options.cdpReader]
    */
   constructor(options = {}) {
     super();
-    this.isLocalRpcEnabled = options.isLocalRpcEnabled || (() => false);
-    this.detectService = options.detectService || detectLocalService;
-    this.fetchService = options.fetchService || fetchLocalServiceQuota;
-    this.parseService = options.parseService || parseLocalServiceQuota;
+    this.isCdpEnabled = options.isCdpEnabled || (() => false);
+    this.getCdpPort = options.getCdpPort || (() => 9222);
+    this.cdpReader =
+      options.cdpReader ||
+      new CdpQuotaReader({
+        getFallbackPort: () => this.getCdpPort(),
+      });
     this.now = options.now || Date.now;
     this.pollMs = options.pollMs || 30000;
     this.snapshot = {
@@ -194,7 +55,7 @@ class HybridQuotaAdapter extends EventEmitter {
       cached: false,
       stale: false,
       source: "readonly",
-      sourceName: "本地只读账本",
+      sourceName: "纯本地只读日志",
       model1Label: "5 小时",
       model2Label: "1 周",
       models: [],
@@ -203,6 +64,7 @@ class HybridQuotaAdapter extends EventEmitter {
     this.active = false;
     this.busy = false;
     this.timer = null;
+    this.stepRefreshTimer = null;
   }
 
   start() {
@@ -221,49 +83,95 @@ class HybridQuotaAdapter extends EventEmitter {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.stepRefreshTimer) {
+      clearTimeout(this.stepRefreshTimer);
+      this.stepRefreshTimer = null;
+    }
+    if (this.cdpReader && typeof this.cdpReader.close === "function") {
+      this.cdpReader.close();
+    }
+  }
+
+  /**
+   * 模型步骤完成后防抖 1.2 秒静默刷新一次 CDP 额度缓存
+   */
+  scheduleStepRefresh() {
+    if (!this.active || !this.isCdpEnabled()) return;
+    clearTimeout(this.stepRefreshTimer);
+    this.stepRefreshTimer = setTimeout(() => {
+      this.stepRefreshTimer = null;
+      void this.tick();
+    }, 1200);
+    if (typeof this.stepRefreshTimer.unref === "function") this.stepRefreshTimer.unref();
+  }
+
+  _applyCdpResult(res) {
+    if (!res || !res.connected) {
+      this.snapshot = {
+        ...this.snapshot,
+        online: false,
+        cached: this.sampleAt !== null,
+        stale: this.sampleAt !== null && this.now() - this.sampleAt >= 300000,
+        source: this.sampleAt !== null ? "cdp" : "readonly",
+        sourceName: this.sampleAt !== null ? "Antigravity CDP（缓存）" : "纯本地只读日志",
+      };
+      return;
+    }
+
+    if (res.cacheAvailable && (res.fiveHour !== null || res.weekly !== null)) {
+      this.sampleAt = this.now();
+      this.snapshot = {
+        fiveHour: res.fiveHour,
+        weekly: res.weekly,
+        fetchedAt: res.fetchedAt || this.sampleAt,
+        observedAt: this.sampleAt,
+        online: true,
+        cached: false,
+        stale: false,
+        source: "cdp",
+        sourceName: "Antigravity CDP",
+        model1Label: "5 小时",
+        model2Label: "1 周",
+        models: [],
+      };
+      return;
+    }
+
+    // CDP 已连上但页内 Models 面板尚未预热：保留上次缓存或维持在线待预热状态
+    this.snapshot = {
+      ...this.snapshot,
+      online: true,
+      cached: this.sampleAt !== null,
+      stale: this.sampleAt !== null && this.now() - this.sampleAt >= 300000,
+      source: "cdp",
+      sourceName: "Antigravity CDP（待刷新 Models）",
+    };
   }
 
   async tick() {
     if (this.busy || !this.active) return;
     this.busy = true;
     try {
-      if (!this.isLocalRpcEnabled()) {
-        if (this.active) {
-          this.snapshot = {
-            ...this.snapshot,
-            online: false,
-            cached: this.sampleAt !== null,
-            stale: this.sampleAt !== null && this.now() - this.sampleAt >= 300000,
-            source: "readonly",
-            sourceName: "本地只读账本",
-          };
-        }
+      if (!this.isCdpEnabled()) {
+        this.cdpReader.close();
+        this.snapshot = {
+          ...this.snapshot,
+          fiveHour: null,
+          weekly: null,
+          online: false,
+          cached: false,
+          stale: false,
+          observedAt: this.now(),
+          source: "readonly",
+          sourceName: "纯本地只读日志",
+        };
+        this.sampleAt = null;
         return;
       }
 
-      const svc = await this.detectService();
-      if (svc?.port && svc?.token) {
-        const raw = await this.fetchService(svc.port, svc.token);
-        const parsed = this.parseService(raw);
-        if (parsed) {
-          this.sampleAt = this.now();
-          if (this.active) {
-            this.snapshot = {
-              ...parsed,
-              observedAt: this.sampleAt,
-            };
-          }
-          return;
-        }
-      }
-
+      const res = await this.cdpReader.readQuota();
       if (this.active) {
-        this.snapshot = {
-          ...this.snapshot,
-          online: false,
-          cached: this.sampleAt !== null,
-          stale: this.sampleAt !== null,
-        };
+        this._applyCdpResult(res);
       }
     } catch (_) {
       if (this.active) {
@@ -271,7 +179,7 @@ class HybridQuotaAdapter extends EventEmitter {
           ...this.snapshot,
           online: false,
           cached: this.sampleAt !== null,
-          stale: true,
+          stale: this.sampleAt !== null,
         };
       }
     } finally {
@@ -283,34 +191,44 @@ class HybridQuotaAdapter extends EventEmitter {
   }
 
   async triggerManualRefresh() {
-    if (!this.isLocalRpcEnabled()) {
+    if (!this.isCdpEnabled()) {
+      await this.tick();
       return {
         ok: true,
         source: "readonly",
-        message: "已同步三端本地日志（如需查询 Antigravity 各模型剩余比例，可在控制面板开启本机随行服务）",
+        message: "已同步三端本地日志（CDP 额度同步已在面板关闭）",
       };
     }
 
-    await this.tick();
-    if (this.snapshot.source === "local-service" && this.snapshot.online) {
+    const res = await this.cdpReader.warmModelsCacheAndRead();
+    this._applyCdpResult(res);
+    this.emit("change", this.snapshot);
+
+    if (res.connected && res.cacheAvailable && (res.fiveHour !== null || res.weekly !== null)) {
       return {
         ok: true,
-        source: "local-service",
-        message: `已从本机随行服务刷新额度（${this.snapshot.model1Label}: ${this.snapshot.fiveHour ?? "—"}%, ${this.snapshot.model2Label}: ${this.snapshot.weekly ?? "—"}%）`,
+        source: "cdp",
+        message: `已通过本机 CDP 同步额度（5H: ${res.fiveHour ?? "—"}%, 1W: ${res.weekly ?? "—"}%）`,
+      };
+    }
+
+    if (res.connected) {
+      return {
+        ok: true,
+        source: "cdp",
+        message: "已连上 Antigravity CDP，请在宿主内点开一次 Settings → Models 刷新缓存",
       };
     }
 
     return {
-      ok: false,
-      source: "local-service",
-      message: "未检测到运行中的 Antigravity 本机随行服务，已保留本地日志统计",
+      ok: true,
+      source: "readonly",
+      message: "已同步三端日志（未检测到 CDP 端口，需以 --remote-debugging-port=9222 启动 AGY）",
     };
   }
 }
 
 module.exports = {
   HybridQuotaAdapter,
-  detectLocalService,
-  fetchLocalServiceQuota,
-  parseLocalServiceQuota,
+  computeBudgetRemainingPercent,
 };
