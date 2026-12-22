@@ -307,13 +307,6 @@
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">多 Harness 同开文本彩蛋</div>
-          <div class="row-desc">同时打开 ≥2 个 Harness 或出现昼夜冲突时触发专属吐槽（30 分钟冷却防刷屏）</div>
-        </div>
-        <button class="btn" id="btnEasterEgg"></button>
-      </div>
-      <div class="row">
-        <div class="row-info">
           <div class="row-title">减少动效</div>
           <div class="row-desc">停用悬浮动画、自动眨眼与气泡过渡以降低功耗</div>
         </div>
@@ -576,7 +569,6 @@
         setToggleBtn("btnTurnNotify", cfg.turnNotifyEnabled !== false);
         setToggleBtn("btnClickThrough", Boolean(cfg.clickThrough), "已开启", "已关闭");
         setToggleBtn("btnReducedMotion", Boolean(cfg.reducedMotion), "已开启", "已关闭");
-        setToggleBtn("btnEasterEgg", cfg.easterEggEnabled !== false, "已开启", "已关闭");
         setToggleBtn("btnAutoStartHarnesses", Boolean(cfg.autoStartWithHarnesses), "已开启", "已关闭");
         setToggleBtn("btnAutoExitClosed", cfg.autoExitWhenHarnessesClosed !== false, "已开启", "常驻");
         setToggleBtn("btnVoiceEnabled", Boolean(cfg.voiceEnabled), "已开启", "静音");
@@ -782,7 +774,6 @@
       $("btnTurnNotify").addEventListener("click", () => saveConfig({ turnNotifyEnabled: cfg.turnNotifyEnabled === false }));
       $("btnClickThrough").addEventListener("click", () => saveConfig({ clickThrough: !cfg.clickThrough }));
       $("btnReducedMotion").addEventListener("click", () => saveConfig({ reducedMotion: !cfg.reducedMotion }));
-      $("btnEasterEgg").addEventListener("click", () => saveConfig({ easterEggEnabled: cfg.easterEggEnabled === false }));
       $("btnAutoStartHarnesses").addEventListener("click", () =>
         saveConfig({ autoStartWithHarnesses: !cfg.autoStartWithHarnesses })
       );

@@ -49,8 +49,8 @@ const DEFAULT_CONFIG = Object.freeze({
   agyDailyTokenBudget: 0, // 0 = 展示纯实时用量；>0 = 按今日消耗计算剩余百分比条
   codexDailyTokenBudget: 0, // 0 = 优先用官方 rate_limits，无记录时展示实时用量；>0 = 预算余量条
   dshDailyTokenBudget: 0, // 历史兼容字段（DSH 暂无 Token Plan）
-  easterEggEnabled: true,
-  easterEggCooldownMs: 30 * 60 * 1000, // 30 分钟同组合冷却
+  easterEggEnabled: true, // 常驻开启（已取消手动开关）
+  easterEggCooldownMs: 10 * 60 * 1000, // 10 分钟同组合冷却
   autoStartWithHarnesses: false, // 随 Antigravity / Codex / DSH 自启动总开关
   autoStartTargets: {
     antigravity: true,
@@ -184,12 +184,13 @@ function normalizeConfig(raw) {
   cfg.dshDailyTokenBudget = Math.round(
     clampNumber(src.dshDailyTokenBudget, 0, 500_000_000, DEFAULT_CONFIG.dshDailyTokenBudget)
   );
-  cfg.easterEggEnabled =
-    typeof src.easterEggEnabled === "boolean"
-      ? src.easterEggEnabled
-      : DEFAULT_CONFIG.easterEggEnabled;
+  cfg.easterEggEnabled = true;
+  const rawEggCooldown =
+    src.easterEggCooldownMs === 30 * 60 * 1000
+      ? DEFAULT_CONFIG.easterEggCooldownMs
+      : src.easterEggCooldownMs;
   cfg.easterEggCooldownMs = Math.round(
-    clampNumber(src.easterEggCooldownMs, 0, 24 * 60 * 60 * 1000, DEFAULT_CONFIG.easterEggCooldownMs)
+    clampNumber(rawEggCooldown, 0, 24 * 60 * 60 * 1000, DEFAULT_CONFIG.easterEggCooldownMs)
   );
   cfg.autoStartWithHarnesses =
     typeof src.autoStartWithHarnesses === "boolean"

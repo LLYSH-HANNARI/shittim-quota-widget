@@ -452,7 +452,7 @@ test("三端主题冲突检测与前台焦点窗口仲裁（Antigravity 黑夜 v
   }
 });
 
-test("多 Harness 同开彩蛋跃迁触发与 30 分钟冷却防刷屏", () => {
+test("多 Harness 同开彩蛋跃迁触发与 10 分钟冷却防刷屏", () => {
   let fakeNow = 1_700_000_000_000;
   const egg = new MultiHarnessEasterEgg({ now: () => fakeNow });
   const arona = getCharacterSpec("arona");
@@ -466,10 +466,16 @@ test("多 Harness 同开彩蛋跃迁触发与 30 分钟冷却防刷屏", () => {
   assert.equal(e2.kind, "dual");
   assert.equal(e2.state, "multi_harness");
 
-  // 冷却期内关闭再双开不刷屏
-  fakeNow += 60_000;
+  // 10 分钟冷却期内关闭再双开不刷屏
+  fakeNow += 5 * 60 * 1000;
   egg.evaluate({ runningHarnesses: ["antigravity"], characterSpec: arona });
   assert.equal(egg.evaluate({ runningHarnesses: ["antigravity", "codex"], characterSpec: arona }), null);
+
+  // 超过 10 分钟冷却后重新双开可再次触发
+  fakeNow += 6 * 60 * 1000;
+  egg.evaluate({ runningHarnesses: ["antigravity"], characterSpec: arona });
+  const e2Again = egg.evaluate({ runningHarnesses: ["antigravity", "codex"], characterSpec: arona });
+  assert.ok(e2Again);
 
   // 2 -> 3 触发三开总力战彩蛋（支持中/日/英三语切换）
   const e3 = egg.evaluate({

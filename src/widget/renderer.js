@@ -693,7 +693,7 @@ import { spine } from "/vendor/spine-player.js";
     const cfg = snapshot.config || {};
 
     // 多开 Harness 时点击角色按概率触发多开专属语音与彩蛋台词（含普拉娜 065/067/066/068）
-    if (cfg.easterEggEnabled && (snapshot.harnesses?.running?.length || 0) >= 2) {
+    if ((snapshot.harnesses?.running?.length || 0) >= 2) {
       try {
         const egg = await api.pickEasterEgg();
         if (egg && (egg.text || egg.line)) {

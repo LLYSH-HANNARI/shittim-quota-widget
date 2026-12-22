@@ -6,7 +6,7 @@
  * 规则：
  * 1. 状态跃迁触发：运行中 Harness 数量从 <2 跃迁到 2（双开）或从 2 跃迁到 3（三开全启）；
  * 2. 主题冲突触发：同时运行 >=2 个 Harness 且出现一明一暗冲突时，首次触发日夜换班彩蛋；
- * 3. 防刷屏冷却：按运行组合键冷却（默认 30 分钟），避免反复打扰；点击角色时仍可按概率刷到。
+ * 3. 防刷屏冷却：按运行组合键冷却（默认 10 分钟），避免反复打扰；点击角色时仍可按概率刷到。
  */
 
 const { resolveLocalizedText } = require("./dialogue");
@@ -65,7 +65,7 @@ class MultiHarnessEasterEgg {
     characterSpec,
     dialogueLang = "zh",
     enabled = true,
-    cooldownMs = 1800000,
+    cooldownMs = 600000,
   }) {
     const sorted = [...new Set(runningHarnesses)].sort();
     const count = sorted.length;

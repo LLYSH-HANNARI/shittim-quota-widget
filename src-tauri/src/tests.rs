@@ -325,14 +325,14 @@ fn easter_egg_transition_and_cooldown() {
         &spec,
         "zh",
         true,
-        1_800_000,
+        600_000,
         10_000,
     );
     assert_eq!(dual.unwrap().id, "p_dual_067");
 
-    // 冷却中不重复触发
+    // 10 分钟冷却期内不重复触发
     assert!(egg
-        .evaluate(&["antigravity".into()], false, &spec, "zh", true, 1_800_000, 20_000)
+        .evaluate(&["antigravity".into()], false, &spec, "zh", true, 600_000, 20_000)
         .is_none());
     assert!(egg
         .evaluate(
@@ -341,10 +341,26 @@ fn easter_egg_transition_and_cooldown() {
             &spec,
             "zh",
             true,
-            1_800_000,
+            600_000,
             30_000
         )
         .is_none());
+
+    // 超过 10 分钟后恢复触发
+    assert!(egg
+        .evaluate(&["antigravity".into()], false, &spec, "zh", true, 600_000, 620_000)
+        .is_none());
+    assert!(egg
+        .evaluate(
+            &["antigravity".into(), "codex".into()],
+            false,
+            &spec,
+            "zh",
+            true,
+            600_000,
+            630_000
+        )
+        .is_some());
 
     // 跃迁到三开立即触发 065
     let triple = egg.evaluate(
@@ -353,8 +369,8 @@ fn easter_egg_transition_and_cooldown() {
         &spec,
         "en",
         true,
-        1_800_000,
-        40_000,
+        600_000,
+        640_000,
     );
     let t = triple.unwrap();
     assert_eq!(t.id, "p_tri_065");

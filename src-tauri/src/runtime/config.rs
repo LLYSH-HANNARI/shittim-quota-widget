@@ -112,7 +112,7 @@ impl Default for WidgetConfig {
             codex_daily_token_budget: 0,
             dsh_daily_token_budget: 0,
             easter_egg_enabled: true,
-            easter_egg_cooldown_ms: 30 * 60 * 1000,
+            easter_egg_cooldown_ms: 10 * 60 * 1000,
             auto_start_with_harnesses: false,
             auto_start_targets: AutoStartTargets::default(),
             auto_exit_when_harnesses_closed: true,
@@ -282,8 +282,15 @@ pub fn normalize_config_value(raw: &Value) -> WidgetConfig {
         agy_daily_token_budget: clamp_u64(map, "agyDailyTokenBudget", 0, 500_000_000, d.agy_daily_token_budget),
         codex_daily_token_budget: clamp_u64(map, "codexDailyTokenBudget", 0, 500_000_000, d.codex_daily_token_budget),
         dsh_daily_token_budget: clamp_u64(map, "dshDailyTokenBudget", 0, 500_000_000, d.dsh_daily_token_budget),
-        easter_egg_enabled: pick_bool(map, "easterEggEnabled", d.easter_egg_enabled),
-        easter_egg_cooldown_ms: clamp_u64(map, "easterEggCooldownMs", 0, 86_400_000, d.easter_egg_cooldown_ms),
+        easter_egg_enabled: true,
+        easter_egg_cooldown_ms: {
+            let v = clamp_u64(map, "easterEggCooldownMs", 0, 86_400_000, d.easter_egg_cooldown_ms);
+            if v == 30 * 60 * 1000 {
+                d.easter_egg_cooldown_ms
+            } else {
+                v
+            }
+        },
         auto_start_with_harnesses: pick_bool(map, "autoStartWithHarnesses", d.auto_start_with_harnesses),
         auto_start_targets: targets,
         auto_exit_when_harnesses_closed: pick_bool(
