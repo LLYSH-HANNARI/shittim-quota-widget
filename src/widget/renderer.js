@@ -1,0 +1,1296 @@
+import { spine } from "/vendor/spine-player.js";
+
+(async () => {
+  const api = window.shittimWidgetApi;
+  if (!api) return;
+
+  const $ = (id) => document.getElementById(id);
+  const rootEl = $("widgetRoot");
+  const bubbleEl = $("hudBubble");
+  const speechBubbleEl = $("speechBubble");
+  const speechTextEl = $("speechText");
+  const stageWrap = $("stageWrap");
+  const spineContainer = $("spineContainer");
+  const sprite2dImg = $("sprite2dImg");
+  const compactBar = $("compactBar");
+
+  const PAGES = ["quota", "usage", "latest"];
+  const USAGE_PERIODS = ["today", "week", "month"];
+  const HARNESS_LABELS = {
+    all: "三端总览",
+    antigravity: "Antigravity",
+    codex: "Codex",
+    deepseek: "DeepSeek",
+  };
+
+  // 自动状态事件防抖冷却（毫秒），避免模型高频步骤触发语音刷屏
+  const EVENT_SPEECH_COOLDOWN_MS = {
+    thinking: 25_000,
+    success: 15_000,
+    warning: 90_000,
+    error: 15_000,
+  };
+  const IDLE_CHATTER_MIN_MS = 180_000; // 3 分钟
+  const IDLE_CHATTER_MAX_MS = 360_000; // 6 分钟
+
+  let snapshot = null;
+  let selectedPage = "quota";
+  let selectedHarness = "all";
+  let bubbleClosed = true;
+  let lastBubbleOpen = null;
+  let usagePeriod = "today";
+  let toastData = null;
+  let toastAction = null;
+  let toastTimer = null;
+  let autoHideTimer = null;
+  let hideAnimTimer = null;
+  let activeRenderMode = "spine";
+
+  // 2D 临时表情差分覆盖（按台词/事件精准切 35+22 张差分图）
+  let transient2dExprCode = null;
+  let transient2dTimer = null;
+
+  // 独立蔚蓝档案风格横向头顶台词气泡状态
+  let speechOpen = false;
+  let speechHovering = false;
+  let speechTextObj = null;
+  let speechHideTimer = null;
+  let speechAnimTimer = null;
+  let speechRemainMs = 0;
+  let speechArmedAt = 0;
+  let idleChatterTimer = null;
+  let startupGreetTimer = null;
+  let hasGreetedStartup = false;
+  const lastSceneEntryId = new Map();
+  const lastEventSpeechAt = new Map();
+
+  // Spine 实例状态
+  let activeCharacterId = "";
+  let spinePlayer = null;
+  let spineSkeleton = null;
+  let spineAnimState = null;
+  let boneRig = null;
+  let blinkTimer = null;
+  let expressionTimer = null;
+  let eyeControlDisabled = false;
+  let webglRecoveryPending = false;
+
+  // 拖拽 / 抚摸 / 穿透命中
+  let pointerState = null;
+  let hoverCount = 0;
+  let hoverTime = 0;
+  let lastPetAt = 0;
+  let lastHit = null;
+
+  // WebAudio 双语语音播放管理器
+  const VoiceAudio = {
+    ctx: null,
+    gain: null,
+    buffers: new Map(),
+    currentSource: null,
+
+    ensureInit(volume) {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+        this.ctx = new AudioCtx();
+        this.gain = this.ctx.createGain();
+        this.gain.connect(this.ctx.destination);
+      }
+      if (this.ctx.state === "suspended") {
+        void this.ctx.resume().catch(() => {});
+      }
+      if (this.gain) {
+        this.gain.gain.value = Math.max(0, Math.min(1, Number(volume) || 0));
+      }
+      return true;
+    },
+
+    stop() {
+      if (this.currentSource) {
+        try {
+          this.currentSource.stop();
+        } catch (_) {}
+        this.currentSource = null;
+      }
+    },
+
+    async play(url, volume) {
+      if (!url || !this.ensureInit(volume)) return { played: false, durationMs: 0 };
+      try {
+        let buffer = this.buffers.get(url);
+        if (!buffer) {
+          const resp = await fetch(url);
+          if (!resp.ok) return { played: false, durationMs: 0 };
+          const arr = await resp.arrayBuffer();
+          buffer = await this.ctx.decodeAudioData(arr);
+          this.buffers.set(url, buffer);
+        }
+        this.stop();
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(this.gain);
+        src.onended = () => {
+          if (this.currentSource === src) {
+            this.currentSource = null;
+          }
+        };
+        this.currentSource = src;
+        src.start();
+        return {
+          played: true,
+          durationMs: Math.round((buffer.duration || 0) * 1000),
+        };
+      } catch (_) {
+        return { played: false, durationMs: 0 };
+      }
+    },
+  };
+
+  function fmtNum(v) {
+    return typeof v === "number" && Number.isFinite(v) ? v.toLocaleString() : "—";
+  }
+
+  function fmtCompactTok(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
+    if (v >= 1_000) return (v / 1_000).toFixed(1) + "K";
+    return String(v);
+  }
+
+  function fmtCost(v) {
+    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    if (v === 0) return "$0.00";
+    if (v < 0.01) return "< $0.01";
+    return "$" + v.toFixed(2);
+  }
+
+  function fmtHit(v) {
+    return typeof v === "number" && Number.isFinite(v) ? v.toFixed(1) + "%" : "—";
+  }
+
+  function fmtShortModel(label, fallback) {
+    const raw = String(label || fallback || "").trim();
+    if (!raw) return fallback || "—";
+    return raw.replace(/^Gemini\s+/i, "").replace(/\s*\(.*?\)/g, "").slice(0, 10);
+  }
+
+  function levelOf(val) {
+    if (typeof val !== "number" || !Number.isFinite(val)) return "unknown";
+    if (val <= 10) return "critical";
+    if (val <= 30) return "low";
+    return "normal";
+  }
+
+  function resolveDialogueText(entry, lang) {
+    if (!entry) return "";
+    if (typeof entry === "string") return entry;
+    const key = lang || snapshot?.dialogueLang || "zh";
+    return entry[key] || entry.zh || entry.jp || entry.en || "";
+  }
+
+  function resolveVoiceUrl(spec, clip, voiceLang) {
+    if (!spec || !clip) return "";
+    const file = voiceLang === "zh" && clip.zhFile ? clip.zhFile : clip.jpFile || clip.zhFile || "";
+    if (!file) return "";
+    const token = snapshot?.assetToken ? `?t=${encodeURIComponent(snapshot.assetToken)}` : "";
+    return `/assets/spine/${spec.id}/audio/${file}${token}`;
+  }
+
+  function pickSceneEntry(spec, scene) {
+    const scenes = spec?.scenes || {};
+    const pool =
+      Array.isArray(scenes[scene]) && scenes[scene].length
+        ? scenes[scene]
+        : scenes.click || scenes.idle || [];
+    if (!pool.length) return null;
+    if (pool.length === 1) return pool[0];
+    const cacheKey = `${spec.id}:${scene}`;
+    const prevId = lastSceneEntryId.get(cacheKey) || "";
+    let picked = pool[Math.floor(Math.random() * pool.length)];
+    for (let i = 0; i < 4 && picked.id === prevId; i += 1) {
+      picked = pool[Math.floor(Math.random() * pool.length)];
+    }
+    lastSceneEntryId.set(cacheKey, picked.id);
+    return picked;
+  }
+
+  function estimateSpeechDurationMs(text) {
+    const len = String(text || "").length;
+    return Math.max(4200, Math.min(7600, 3200 + len * 95));
+  }
+
+  // ==================== 独立蓝档横向头顶台词气泡控制 ====================
+  function armSpeechHide(durationMs) {
+    clearTimeout(speechHideTimer);
+    speechHideTimer = null;
+    speechRemainMs = Math.max(1200, Number(durationMs) || 4500);
+    speechArmedAt = Date.now();
+    if (speechHovering) return;
+    speechHideTimer = setTimeout(() => {
+      hideSpeechBubble();
+    }, speechRemainMs);
+  }
+
+  function hideSpeechBubble(immediate = false) {
+    clearTimeout(speechHideTimer);
+    speechHideTimer = null;
+    if (!speechOpen) return;
+    speechOpen = false;
+    speechBubbleEl.setAttribute("aria-hidden", "true");
+    speechBubbleEl.dataset.open = "false";
+    clearTimeout(speechAnimTimer);
+    const waitMs = immediate || snapshot?.config?.reducedMotion ? 0 : 180;
+    if (waitMs === 0) {
+      speechBubbleEl.hidden = true;
+      speechTextObj = null;
+    } else {
+      speechAnimTimer = setTimeout(() => {
+        if (!speechOpen) {
+          speechBubbleEl.hidden = true;
+          speechTextObj = null;
+        }
+      }, waitMs);
+    }
+  }
+
+  /**
+   * 展示头顶横向台词气泡：
+   * - interruptHud=true（手动点击/摸头）时自动收起详细 HUD 面板，绝不叠罗汉；
+   * - interruptHud=false（后台自动事件/闲聊）时若详细面板正展开则让位不打断用户阅读。
+   */
+  function showSpeechBubble(textOrObj, { durationMs = 0, interruptHud = false } = {}) {
+    const rendered = resolveDialogueText(textOrObj, snapshot?.dialogueLang);
+    if (!rendered) return false;
+    if (!bubbleClosed) {
+      if (!interruptHud) {
+        return false;
+      }
+      clearTimeout(autoHideTimer);
+      clearTimeout(toastTimer);
+      toastData = null;
+      toastAction = null;
+      bubbleClosed = true;
+      setBubbleVisible(false, true);
+    }
+
+    speechTextObj =
+      typeof textOrObj === "object" ? textOrObj : { zh: rendered, jp: rendered, en: rendered };
+    speechTextEl.textContent = rendered;
+    clearTimeout(speechAnimTimer);
+    const wasOpen = speechOpen;
+    speechOpen = true;
+    speechBubbleEl.setAttribute("aria-hidden", "false");
+    speechBubbleEl.hidden = false;
+    if (!wasOpen) {
+      void speechBubbleEl.offsetWidth;
+      requestAnimationFrame(() => {
+        if (speechOpen) speechBubbleEl.dataset.open = "true";
+      });
+    } else {
+      speechBubbleEl.dataset.open = "true";
+    }
+    armSpeechHide(durationMs || estimateSpeechDurationMs(rendered));
+    return true;
+  }
+
+  function refreshOpenSpeechLanguage() {
+    if (!speechOpen || !speechTextObj) return;
+    const updated = resolveDialogueText(speechTextObj, snapshot?.dialogueLang);
+    if (updated) {
+      speechTextEl.textContent = updated;
+    }
+  }
+
+  // ==================== 双模式精细表情触发（Spine 骨骼 + 2D 35+22 差分） ====================
+  function playCharacterExpression(exprCode, fallbackState = "idle", durationMs = 3000) {
+    if (!snapshot?.characterSpec) return;
+    const spec = snapshot.characterSpec;
+    const code = exprCode ? String(exprCode) : spec.stateAnimations?.[fallbackState] || null;
+
+    if (activeRenderMode === "sprite2d") {
+      if (!code) return;
+      clearTimeout(transient2dTimer);
+      transient2dExprCode = code;
+      syncSprite2dImage();
+      transient2dTimer = setTimeout(() => {
+        transient2dExprCode = null;
+        syncSprite2dImage();
+      }, durationMs);
+      return;
+    }
+
+    // Spine 动态骨骼模式：校验动画是否存在后再播放，缺省平滑回退
+    if (!spineAnimState || !spineSkeleton?.data || !code) return;
+    const targetAnim = spineSkeleton.data.findAnimation(code)
+      ? code
+      : spec.stateAnimations?.[fallbackState] &&
+          spineSkeleton.data.findAnimation(String(spec.stateAnimations[fallbackState]))
+        ? String(spec.stateAnimations[fallbackState])
+        : null;
+    if (targetAnim) {
+      playSpineExpression(targetAnim, durationMs);
+    }
+  }
+
+  async function speakEntry(entry, { scene = "click", playAudio = true, interruptHud = false } = {}) {
+    if (!snapshot?.characterSpec || !entry) return;
+    const spec = snapshot.characterSpec;
+    const cfg = snapshot.config || {};
+
+    playCharacterExpression(entry.animation, scene, 3200);
+
+    const renderedText = resolveDialogueText(entry.text || entry.line, snapshot.dialogueLang);
+    const baseDuration = estimateSpeechDurationMs(renderedText);
+    const shown = showSpeechBubble(entry.text || entry.line, {
+      durationMs: baseDuration,
+      interruptHud,
+    });
+
+    if (playAudio && cfg.voiceEnabled && cfg.voiceVolume > 0 && (entry.jpFile || entry.zhFile)) {
+      const url = resolveVoiceUrl(spec, entry, cfg.voiceLang === "zh" ? "zh" : "jp");
+      const res = await VoiceAudio.play(url, cfg.voiceVolume);
+      if (shown && res.played && res.durationMs > 0 && speechOpen && speechTextObj === (entry.text || entry.line)) {
+        armSpeechHide(Math.max(baseDuration, res.durationMs + 1200));
+      }
+    }
+  }
+
+  async function speakScene(scene, { playAudio = true, respectCooldown = false, interruptHud = false } = {}) {
+    if (!snapshot?.characterSpec) return;
+    if (respectCooldown && EVENT_SPEECH_COOLDOWN_MS[scene]) {
+      const now = Date.now();
+      const lastAt = lastEventSpeechAt.get(scene) || 0;
+      if (now - lastAt < EVENT_SPEECH_COOLDOWN_MS[scene]) return;
+      lastEventSpeechAt.set(scene, now);
+    }
+
+    const entry = pickSceneEntry(snapshot.characterSpec, scene);
+    if (!entry) return;
+    await speakEntry(entry, { scene, playAudio, interruptHud });
+  }
+
+  function scheduleIdleChatter() {
+    clearTimeout(idleChatterTimer);
+    idleChatterTimer = null;
+    if (!snapshot?.config?.idleChatterEnabled) return;
+    const delay =
+      IDLE_CHATTER_MIN_MS +
+      Math.floor(Math.random() * (IDLE_CHATTER_MAX_MS - IDLE_CHATTER_MIN_MS));
+    idleChatterTimer = setTimeout(() => {
+      idleChatterTimer = null;
+      if (
+        snapshot &&
+        snapshot.config?.idleChatterEnabled &&
+        snapshot.state === "idle" &&
+        bubbleClosed &&
+        !speechOpen &&
+        !pointerState
+      ) {
+        // 定时待机自言自语：仅出头顶横向气泡，静音不打扰
+        void speakScene("idle", { playAudio: false, interruptHud: false });
+      }
+      scheduleIdleChatter();
+    }, delay);
+  }
+
+  // ==================== 顶部 3 页 HUD 面板显隐 ====================
+  function armBubbleAutoHide() {
+    clearTimeout(autoHideTimer);
+    if (bubbleClosed) return;
+    const ms = snapshot?.config?.bubbleAutoHideMs;
+    if (ms === 0) return;
+    const delay = typeof ms === "number" && ms > 0 ? ms : 6500;
+    autoHideTimer = setTimeout(() => {
+      bubbleClosed = true;
+      renderHud();
+    }, delay);
+  }
+
+  function setBubbleVisible(open, immediate = false) {
+    if (lastBubbleOpen === open) return;
+    lastBubbleOpen = open;
+    clearTimeout(hideAnimTimer);
+    bubbleEl.setAttribute("aria-hidden", String(!open));
+    if (open) {
+      // 详细面板展开时自动收起台词气泡，保持头顶单层清爽
+      hideSpeechBubble(true);
+      bubbleEl.hidden = false;
+      void bubbleEl.offsetWidth;
+      requestAnimationFrame(() => {
+        if (lastBubbleOpen) bubbleEl.dataset.open = "true";
+      });
+    } else {
+      bubbleEl.dataset.open = "false";
+      const waitMs = immediate || snapshot?.config?.reducedMotion ? 0 : 180;
+      if (waitMs === 0) {
+        bubbleEl.hidden = true;
+      } else {
+        hideAnimTimer = setTimeout(() => {
+          if (!lastBubbleOpen) bubbleEl.hidden = true;
+        }, waitMs);
+      }
+    }
+  }
+
+  // ==================== Spine 骨骼初始化、眼神追踪与表情 ====================
+  function disposeSpine() {
+    clearTimeout(blinkTimer);
+    clearTimeout(expressionTimer);
+    blinkTimer = null;
+    expressionTimer = null;
+    spineSkeleton = null;
+    spineAnimState = null;
+    boneRig = null;
+    if (spinePlayer && typeof spinePlayer.dispose === "function") {
+      try {
+        spinePlayer.dispose();
+      } catch (_) {}
+    }
+    spinePlayer = null;
+    spineContainer.innerHTML = "";
+  }
+
+  function resetEyeBones() {
+    if (!boneRig || !spineSkeleton) return;
+    const { rightEye, leftEye, frontHead, backHead, base } = boneRig;
+    if (rightEye) {
+      rightEye.x = base.rx;
+      rightEye.y = base.ry;
+    }
+    if (leftEye) {
+      leftEye.x = base.lx;
+      leftEye.y = base.ly;
+    }
+    if (frontHead) {
+      frontHead.x = base.fhx;
+      frontHead.y = base.fhy;
+    }
+    if (backHead) {
+      backHead.x = base.bhx;
+      backHead.y = base.bhy;
+    }
+    spineSkeleton.updateWorldTransform();
+  }
+
+  function updateEyeLookAt(relX, relY) {
+    if (
+      !boneRig ||
+      !spineSkeleton ||
+      eyeControlDisabled ||
+      !snapshot?.config?.eyeTrackingEnabled ||
+      snapshot?.config?.reducedMotion
+    ) {
+      return;
+    }
+    const { rightEye, leftEye, frontHead, backHead, base, eyeRotationRad } = boneRig;
+    const rect = spineContainer.getBoundingClientRect();
+    const anchorX = rect.left + rect.width / 2;
+    const anchorY = rect.top + rect.height * 0.22;
+    const mx = relX - anchorX;
+    const my = relY - anchorY;
+    const cos = Math.cos(-eyeRotationRad);
+    const sin = Math.sin(-eyeRotationRad);
+    const ox = mx * cos - my * sin;
+    const oy = mx * sin + my * cos;
+    const dist = Math.hypot(ox, oy);
+    const angle = Math.atan2(oy, ox);
+
+    const maxEye = Math.min(dist * 0.08, 15);
+    const dx = -maxEye * Math.cos(angle);
+    const dy = maxEye * Math.sin(angle);
+
+    if (rightEye) {
+      rightEye.x = base.rx + dx;
+      rightEye.y = base.ry + dy;
+    }
+    if (leftEye) {
+      leftEye.x = base.lx + dx;
+      leftEye.y = base.ly + dy;
+    }
+    const fhD = Math.min(dist * 0.015, 2);
+    const bhD = Math.min(dist * 0.008, 1);
+    if (frontHead) {
+      frontHead.x = base.fhx - fhD * Math.cos(angle);
+      frontHead.y = base.fhy + fhD * Math.sin(angle);
+    }
+    if (backHead) {
+      backHead.x = base.bhx + bhD * Math.cos(angle);
+      backHead.y = base.bhy - bhD * Math.sin(angle);
+    }
+    spineSkeleton.updateWorldTransform();
+  }
+
+  function playSpineExpression(animName, durationMs = 2800) {
+    if (!spineAnimState || !animName) return;
+    clearTimeout(expressionTimer);
+    eyeControlDisabled = true;
+    resetEyeBones();
+    try {
+      spineAnimState.setAnimation(2, String(animName), false);
+    } catch (_) {
+      eyeControlDisabled = false;
+      return;
+    }
+    expressionTimer = setTimeout(() => {
+      try {
+        spineAnimState?.setEmptyAnimation(2, 0.2);
+      } catch (_) {}
+      eyeControlDisabled = false;
+    }, durationMs);
+  }
+
+  function mountSpineCharacter(spec) {
+    if (!spec) return;
+    disposeSpine();
+    activeCharacterId = spec.id;
+    const token = snapshot?.assetToken || "";
+    const qs = token ? `?t=${encodeURIComponent(token)}` : "";
+
+    try {
+      spinePlayer = new spine.SpinePlayer(spineContainer, {
+        skelUrl: spec.skelUrl + qs,
+        atlasUrl: spec.atlasUrl + qs,
+        premultipliedAlpha: true,
+        backgroundColor: "#00000000",
+        alpha: true,
+        showControls: false,
+        preserveDrawingBuffer: false,
+        success: (instance) => {
+          instance.setAnimation(spec.idleAnimationName, true);
+          spineSkeleton = instance.skeleton;
+          spineAnimState = instance.animationState;
+
+          const rightEye = spineSkeleton.findBone(spec.rightEyeBone);
+          const leftEye = spineSkeleton.findBone(spec.leftEyeBone);
+          const frontHead = spineSkeleton.findBone(spec.frontHeadBone);
+          const backHead = spineSkeleton.findBone(spec.backHeadBone);
+
+          boneRig = {
+            rightEye,
+            leftEye,
+            frontHead,
+            backHead,
+            eyeRotationRad: (spec.eyeRotationAngle * Math.PI) / 180,
+            base: {
+              rx: rightEye ? rightEye.data.x : 0,
+              ry: rightEye ? rightEye.data.y : 0,
+              lx: leftEye ? leftEye.data.x : 0,
+              ly: leftEye ? leftEye.data.y : 0,
+              fhx: frontHead ? frontHead.data.x : 0,
+              fhy: frontHead ? frontHead.data.y : 0,
+              bhx: backHead ? backHead.data.x : 0,
+              bhy: backHead ? backHead.data.y : 0,
+            },
+          };
+
+          const canvas = spineContainer.querySelector("canvas");
+          if (canvas) {
+            canvas.addEventListener("webglcontextlost", (e) => {
+              e.preventDefault();
+              if (!webglRecoveryPending) {
+                webglRecoveryPending = true;
+                setTimeout(() => {
+                  webglRecoveryPending = false;
+                  if (snapshot?.characterSpec) {
+                    mountSpineCharacter(snapshot.characterSpec);
+                  }
+                }, 450);
+              }
+            });
+          }
+
+          const scheduleBlink = () => {
+            const waitSec = Math.random() * 3 + 3.2;
+            blinkTimer = setTimeout(() => {
+              if (!spineAnimState) return;
+              if (!snapshot?.config?.reducedMotion) {
+                try {
+                  spineAnimState.setAnimation(1, spec.eyeCloseAnimationName, false);
+                  if (Math.random() > 0.52) {
+                    spineAnimState.addAnimation(1, spec.eyeCloseAnimationName, false, 0.12);
+                  }
+                } catch (_) {}
+              }
+              scheduleBlink();
+            }, waitSec * 1000);
+          };
+          scheduleBlink();
+        },
+        error: (_inst, reason) => {
+          console.error("[ShittimWidget] Spine 加载失败:", reason);
+        },
+      });
+    } catch (err) {
+      console.error("[ShittimWidget] 初始化 SpinePlayer 异常:", err);
+    }
+  }
+
+  function syncSprite2dImage() {
+    const pack = snapshot?.expressionPack;
+    if (!pack || !pack.available) return;
+    const token = snapshot?.assetToken ? `&t=${encodeURIComponent(snapshot.assetToken)}` : "";
+    const stKey = snapshot?.state || "idle";
+    const rawUrl =
+      (transient2dExprCode && pack.byCode?.[transient2dExprCode]) ||
+      pack.states?.[stKey] ||
+      pack.states?.[snapshot?.persistentState] ||
+      pack.states?.idle ||
+      Object.values(pack.states || {})[0] ||
+      "";
+    if (!rawUrl) return;
+    const finalUrl = rawUrl.includes("?")
+      ? `${rawUrl}${token}`
+      : `${rawUrl}?t=${encodeURIComponent(snapshot?.assetToken || "")}`;
+    if (sprite2dImg.getAttribute("src") !== finalUrl) {
+      sprite2dImg.setAttribute("src", finalUrl);
+    }
+  }
+
+  function syncCharacterVisual(forceMount = false) {
+    if (!snapshot?.characterSpec) return;
+    const spec = snapshot.characterSpec;
+    const cfg = snapshot.config || {};
+    const pack = snapshot.expressionPack;
+    const useSprite2d = cfg.renderMode === "sprite2d" && Boolean(pack && pack.available);
+
+    if (useSprite2d) {
+      if (activeRenderMode !== "sprite2d") {
+        disposeSpine();
+        activeRenderMode = "sprite2d";
+      }
+      activeCharacterId = spec.id;
+      spineContainer.hidden = true;
+      sprite2dImg.hidden = false;
+      syncSprite2dImage();
+      return;
+    }
+
+    sprite2dImg.hidden = true;
+    spineContainer.hidden = false;
+    if (activeRenderMode !== "spine" || forceMount || spec.id !== activeCharacterId || !spinePlayer) {
+      activeRenderMode = "spine";
+      mountSpineCharacter(spec);
+    }
+  }
+
+  async function handleCharacterSpeakClick() {
+    if (!snapshot?.characterSpec) return;
+    const cfg = snapshot.config || {};
+
+    // 多开 Harness 时点击角色按概率触发多开专属语音与彩蛋台词（含普拉娜 065/067/066/068）
+    if (cfg.easterEggEnabled && (snapshot.harnesses?.running?.length || 0) >= 2) {
+      try {
+        const egg = await api.pickEasterEgg();
+        if (egg && (egg.text || egg.line)) {
+          await speakEntry(egg, {
+            scene: egg.state || "multi_harness",
+            playAudio: true,
+            interruptHud: true,
+          });
+          return;
+        }
+      } catch (_) {}
+    }
+
+    await speakScene("click", { playAudio: true, interruptHud: true });
+  }
+
+  // ==================== HUD 渲染（严格零重复 3 页） ====================
+  function showToast(title, main, detail, meta, ms = 4200, action = null) {
+    clearTimeout(toastTimer);
+    toastData = { title, main, detail, meta };
+    toastAction = action;
+    bubbleClosed = false;
+    renderHud();
+    if (ms > 0) {
+      toastTimer = setTimeout(() => {
+        toastData = null;
+        toastAction = null;
+        renderHud();
+        armBubbleAutoHide();
+      }, ms);
+    }
+  }
+
+  function getActiveLedgerBucket(filterKey) {
+    const l = snapshot?.ledger || {};
+    if (filterKey && filterKey !== "all" && l.byHarness && l.byHarness[filterKey]) {
+      return l.byHarness[filterKey];
+    }
+    return l;
+  }
+
+  function getAgyQuotaInfo() {
+    const cfg = snapshot?.config || {};
+    const agyQ = snapshot?.quotaWindows || {};
+    if (cfg.manualQuotaEnabled) {
+      return {
+        v1: cfg.manualFiveHour,
+        v2: cfg.manualWeekly,
+        label1: "5 小时（手动）",
+        label2: "1 周（手动）",
+        short1: "5H",
+        short2: "1W",
+        tag: "手动记录",
+        caption: "当前为手动记录 · 可在控制面板切回自动获取",
+      };
+    }
+    const online = agyQ.source === "local-service" && agyQ.online;
+    return {
+      v1: agyQ.fiveHour,
+      v2: agyQ.weekly,
+      label1: agyQ.model1Label || "主力模型",
+      label2: agyQ.model2Label || "快速模型",
+      short1: agyQ.source === "local-service" ? "M1" : "5H",
+      short2: agyQ.source === "local-service" ? "M2" : "1W",
+      tag: online ? "已同步" : cfg.localRpcEnabled ? "等待随行服务" : "服务已关闭",
+      caption: online
+        ? "Antigravity 本机随行服务剩余额度 · 127.0.0.1 纯本地"
+        : cfg.localRpcEnabled
+          ? "暂未检测到 Antigravity 本机随行服务响应（请确认 AGY 已启动）"
+          : "已在面板关闭本机随行服务查询 · 开启即可显示剩余百分比",
+    };
+  }
+
+  function getCodexQuotaInfo() {
+    const codexQ = snapshot?.codexQuota || {};
+    const hasLimits = codexQ.fiveHour !== null || codexQ.weekly !== null;
+    return {
+      v1: codexQ.fiveHour ?? null,
+      v2: codexQ.weekly ?? null,
+      label1: codexQ.model1Label || "5 小时窗口",
+      label2: codexQ.model2Label || "1 周窗口",
+      short1: "5H",
+      short2: "1W",
+      tag: hasLimits ? "本地日志" : "暂无限额记录",
+      caption: hasLimits
+        ? "Codex 本地日志 rate_limits 剩余额度 · 纯净只读"
+        : "近期 Codex 会话日志未返回 rate_limits 窗口（仅记录有 Token Plan 的会话）",
+    };
+  }
+
+  function setProgressVisual(trackId, fillId, pctId, val) {
+    const lvl = levelOf(val);
+    const known = lvl !== "unknown";
+    $(pctId).textContent = known ? `${Math.round(val)}%` : "—";
+    $(pctId).dataset.level = lvl;
+    $(trackId).dataset.level = lvl;
+    $(fillId).style.width = known ? `${val}%` : "100%";
+  }
+
+  function renderHud() {
+    if (!snapshot) return;
+    const cfg = snapshot.config;
+    const spec = snapshot.characterSpec;
+
+    document.documentElement.setAttribute(
+      "data-theme",
+      spec?.themeVariant === "night" ? "night" : "day"
+    );
+    rootEl.style.setProperty("--char-width", `${cfg.scale || 210}px`);
+    rootEl.dataset.state = snapshot.state || "idle";
+    rootEl.dataset.reducedMotion = String(Boolean(cfg.reducedMotion));
+
+    // 三端筛选标签高亮与在线绿点
+    const runningList = snapshot.harnesses?.running || [];
+    document.querySelectorAll("#harnessFilterBar .harness-tab").forEach((btn) => {
+      const h = btn.dataset.harness;
+      btn.classList.toggle("active", h === selectedHarness);
+      btn.dataset.running = String(h === "all" ? runningList.length > 0 : runningList.includes(h));
+    });
+
+    // 状态小徽章
+    const dot = $("statusDot");
+    if (snapshot.state === "thinking") {
+      dot.hidden = false;
+      dot.dataset.kind = "thinking";
+      dot.textContent = "演算中…";
+    } else if (snapshot.state === "warning") {
+      dot.hidden = false;
+      dot.dataset.kind = "warning";
+      dot.textContent = "额度偏低";
+    } else if (snapshot.state === "error") {
+      dot.hidden = false;
+      dot.dataset.kind = "error";
+      dot.textContent = "步骤异常";
+    } else if (runningList.length >= 2) {
+      dot.hidden = false;
+      dot.dataset.kind = "thinking";
+      dot.textContent = `${runningList.length} 端并行`;
+    } else {
+      dot.hidden = true;
+    }
+
+    // 底部常驻紧凑条：AGY/Codex 展示剩余 % 进度条；DSH 无 Token Plan 切为简洁文字胶囊
+    compactBar.hidden = !cfg.compactBarVisible;
+    const activeH =
+      selectedHarness !== "all"
+        ? selectedHarness
+        : snapshot.harnesses?.active || "antigravity";
+
+    if (activeH === "deepseek") {
+      $("compactQuotaWrap").hidden = true;
+      $("compactTextOnly").hidden = false;
+      const dshBucket = getActiveLedgerBucket("deepseek");
+      $("compactTextVal").textContent = `今日 ${fmtCompactTok(dshBucket.todayTokens?.total ?? 0)}`;
+    } else {
+      $("compactQuotaWrap").hidden = false;
+      $("compactTextOnly").hidden = true;
+      const qInfo = activeH === "codex" ? getCodexQuotaInfo() : getAgyQuotaInfo();
+      $("compactName1").textContent = qInfo.short1;
+      $("compactName2").textContent = qInfo.short2;
+      setProgressVisual("compactTrack1", "compactFill1", "compactPct1", qInfo.v1);
+      setProgressVisual("compactTrack2", "compactFill2", "compactPct2", qInfo.v2);
+    }
+
+    // 顶部 3 页 HUD 面板显隐
+    setBubbleVisible(!bubbleClosed && Boolean(cfg.bubbleEnabled));
+    $("hudBadge").textContent = spec?.englishName || "A.R.O.N.A";
+    $("hudPageNum").textContent = `${PAGES.indexOf(selectedPage) + 1}/${PAGES.length}`;
+
+    for (const pid of ["pageQuota", "pageUsage", "pageLatest", "pageToast"]) {
+      $(pid).hidden = true;
+    }
+
+    if (toastData) {
+      $("hudTitle").textContent = toastData.title;
+      $("pageToast").hidden = false;
+      $("pageToast").classList.toggle("clickable", Boolean(toastAction));
+      $("toastMain").textContent = toastData.main || "";
+      $("toastDetail").textContent = toastData.detail || "";
+      $("toastMeta").textContent = toastData.meta || "";
+      return;
+    }
+
+    if (selectedPage === "quota") {
+      $("pageQuota").hidden = false;
+      const agy = getAgyQuotaInfo();
+      const codex = getCodexQuotaInfo();
+
+      if (selectedHarness === "all") {
+        $("hudTitle").textContent = "剩余额度 · 总览";
+        $("quotaOverview").hidden = false;
+        $("quotaSingle").hidden = true;
+        $("quotaNoPlan").hidden = true;
+
+        $("ovAgySrc").textContent = agy.tag;
+        $("ovAgyL1").textContent = fmtShortModel(agy.label1, "主力");
+        $("ovAgyL2").textContent = fmtShortModel(agy.label2, "快速");
+        setProgressVisual("ovAgyT1", "ovAgyF1", "ovAgyP1", agy.v1);
+        setProgressVisual("ovAgyT2", "ovAgyF2", "ovAgyP2", agy.v2);
+
+        $("ovCodexSrc").textContent = codex.tag;
+        setProgressVisual("ovCodexT1", "ovCodexF1", "ovCodexP1", codex.v1);
+        setProgressVisual("ovCodexT2", "ovCodexF2", "ovCodexP2", codex.v2);
+
+        $("quotaCaption").textContent = "仅展示含 Token Plan 平台的剩余 %（DSH 请至第 2 页看用量）";
+      } else if (selectedHarness === "deepseek") {
+        $("hudTitle").textContent = "DeepSeek · 无 Token Plan";
+        $("quotaOverview").hidden = true;
+        $("quotaSingle").hidden = true;
+        $("quotaNoPlan").hidden = false;
+        $("quotaCaption").textContent = "";
+      } else {
+        const q = selectedHarness === "codex" ? codex : agy;
+        $("hudTitle").textContent = `${HARNESS_LABELS[selectedHarness]} · 剩余额度`;
+        $("quotaOverview").hidden = true;
+        $("quotaSingle").hidden = false;
+        $("quotaNoPlan").hidden = true;
+
+        $("quotaLabel1").textContent = q.label1;
+        $("quotaLabel2").textContent = q.label2;
+        setProgressVisual("quotaTrack1", "quotaFill1", "quotaPct1", q.v1);
+        setProgressVisual("quotaTrack2", "quotaFill2", "quotaPct2", q.v2);
+        $("quotaCaption").textContent = q.caption;
+      }
+    } else if (selectedPage === "usage") {
+      const bucket = getActiveLedgerBucket(selectedHarness);
+      const tag = HARNESS_LABELS[selectedHarness] || "三端总览";
+      const periodMeta = {
+        today: {
+          title: `今日用量 · ${tag}`,
+          tokens: bucket.todayTokens,
+          steps: bucket.todaySteps,
+          cost: bucket.todayCost,
+          hit: bucket.todayCacheHitRate,
+        },
+        week: {
+          title: `本周用量 · ${tag}`,
+          tokens: bucket.weekTokens,
+          steps: bucket.weekSteps,
+          cost: bucket.weekCost,
+          hit: bucket.weekCacheHitRate,
+        },
+        month: {
+          title: `本月用量 · ${tag}`,
+          tokens: bucket.monthTokens,
+          steps: bucket.monthSteps,
+          cost: bucket.monthCost,
+          hit: bucket.monthCacheHitRate,
+        },
+      }[usagePeriod];
+
+      $("hudTitle").textContent = "Token 消耗统计";
+      $("pageUsage").hidden = false;
+      $("usagePeriodLabel").textContent = periodMeta.title;
+      $("usageSteps").textContent = `${periodMeta.steps || 0} 步`;
+      $("usageTotal").textContent = `${fmtNum(periodMeta.tokens?.total)} tok`;
+      $("usageDetail").textContent = `预估 ${fmtCost(periodMeta.cost)} · 缓存命中 ${fmtHit(periodMeta.hit)}`;
+      $("usageBreakdown").textContent = `输入 ${fmtNum(periodMeta.tokens?.prompt)} · 缓存 ${fmtNum(periodMeta.tokens?.cache)} · 输出 ${fmtNum(periodMeta.tokens?.output)}（点此切周期）`;
+    } else {
+      const bucket = getActiveLedgerBucket(selectedHarness);
+      const r = bucket.latest;
+      $("hudTitle").textContent = `运行态与最近步骤`;
+      $("pageLatest").hidden = false;
+      $("rtAgy").classList.toggle("online", runningList.includes("antigravity"));
+      $("rtCodex").classList.toggle("online", runningList.includes("codex"));
+      $("rtDsh").classList.toggle("online", runningList.includes("deepseek"));
+      $("latestTotal").textContent = r ? `${fmtNum(r.tokens?.total)} tok` : "—";
+      $("latestDetail").textContent = r
+        ? `[${HARNESS_LABELS[r.harness] || r.harness}] 输入 ${fmtNum(r.tokens?.input)} · 缓存 ${fmtNum(r.tokens?.cache)} · 输出 ${fmtNum(r.tokens?.output)}`
+        : "等待三端本机产生新的模型步骤记录";
+      $("latestMeta").textContent = r
+        ? `记录时间 ${new Date(r.timestamp).toLocaleTimeString()} · 严守不保存正文红线`
+        : "只读扫描 Antigravity / Codex / DSH 本地纯数值字段";
+    }
+  }
+
+  function switchPage(delta) {
+    toastData = null;
+    bubbleClosed = false;
+    const idx = (PAGES.indexOf(selectedPage) + delta + PAGES.length) % PAGES.length;
+    selectedPage = PAGES[idx];
+    usagePeriod = "today";
+    void api.updateConfig({ bubblePage: selectedPage });
+    armBubbleAutoHide();
+    renderHud();
+  }
+
+  function toggleHudPanel() {
+    if (!snapshot) return;
+    bubbleClosed = !bubbleClosed;
+    if (!bubbleClosed) {
+      toastData = null;
+      if (!snapshot.config.bubbleEnabled) {
+        void api.updateConfig({ bubbleEnabled: true });
+      }
+      armBubbleAutoHide();
+    } else {
+      clearTimeout(autoHideTimer);
+    }
+    renderHud();
+  }
+
+  // ==================== DOM 事件绑定 ====================
+  document.querySelectorAll("#harnessFilterBar .harness-tab").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toastData = null;
+      toastAction = null;
+      selectedHarness = btn.dataset.harness || "all";
+      void api.updateConfig({ activeHarnessFilter: selectedHarness });
+      armBubbleAutoHide();
+      renderHud();
+    });
+  });
+
+  $("pageUsage").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const nextIdx = (USAGE_PERIODS.indexOf(usagePeriod) + 1) % USAGE_PERIODS.length;
+    usagePeriod = USAGE_PERIODS[nextIdx];
+    armBubbleAutoHide();
+    renderHud();
+  });
+
+  $("pageToast").addEventListener("click", (e) => {
+    if (!toastAction) return;
+    e.stopPropagation();
+    const fn = toastAction;
+    toastAction = null;
+    fn();
+  });
+
+  $("btnPrevPage").addEventListener("click", (e) => {
+    e.stopPropagation();
+    switchPage(-1);
+  });
+  $("btnNextPage").addEventListener("click", (e) => {
+    e.stopPropagation();
+    switchPage(1);
+  });
+  $("btnCloseBubble").addEventListener("click", (e) => {
+    e.stopPropagation();
+    clearTimeout(autoHideTimer);
+    bubbleClosed = true;
+    renderHud();
+  });
+  $("btnRefresh").addEventListener("click", async (e) => {
+    e.stopPropagation();
+    showToast("正在刷新…", "同步中", "正在扫描三端本机日志并刷新剩余额度", "", 0);
+    const [, qRes] = await Promise.all([api.refreshLogs(), api.refreshQuota()]);
+    showToast(
+      qRes?.ok ? "刷新完成" : "刷新提示",
+      qRes?.ok ? "已同步" : "未获取",
+      qRes?.message || "",
+      "纯本地读取 · 不触碰 OAuth",
+      3200
+    );
+  });
+
+  compactBar.addEventListener("click", () => {
+    const activeH =
+      selectedHarness !== "all"
+        ? selectedHarness
+        : snapshot?.harnesses?.active || "antigravity";
+    // DSH 无 Token Plan，点底部条直达第 2 页「Token 用量」；AGY/Codex 直达第 1 页「剩余额度」
+    selectedPage = activeH === "deepseek" ? "usage" : "quota";
+    toggleHudPanel();
+  });
+
+  bubbleEl.addEventListener("pointerenter", () => clearTimeout(autoHideTimer));
+  bubbleEl.addEventListener("pointerleave", () => armBubbleAutoHide());
+
+  speechBubbleEl.addEventListener("pointerenter", () => {
+    speechHovering = true;
+    if (speechHideTimer) {
+      clearTimeout(speechHideTimer);
+      speechHideTimer = null;
+      const elapsed = Date.now() - speechArmedAt;
+      speechRemainMs = Math.max(1200, speechRemainMs - elapsed);
+    }
+  });
+  speechBubbleEl.addEventListener("pointerleave", () => {
+    speechHovering = false;
+    if (speechOpen) {
+      armSpeechHide(speechRemainMs);
+    }
+  });
+  speechBubbleEl.addEventListener("click", (e) => {
+    e.stopPropagation();
+    hideSpeechBubble();
+  });
+
+  window.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    api.sendCommand("context-menu");
+  });
+
+  // 拖拽 + 单击纯表情/语音反馈（取消点击缩小）+ 双击展开详细面板 + 摸头
+  stageWrap.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    pointerState = {
+      id: e.pointerId,
+      x: e.screenX,
+      y: e.screenY,
+      moved: false,
+    };
+    stageWrap.setPointerCapture(e.pointerId);
+    void api.pointer({ action: "down", point: { x: e.screenX, y: e.screenY } });
+  });
+
+  stageWrap.addEventListener("pointermove", (e) => {
+    if (pointerState) {
+      if (Math.hypot(e.screenX - pointerState.x, e.screenY - pointerState.y) > 7) {
+        pointerState.moved = true;
+      }
+      void api.pointer({ action: "move", point: { x: e.screenX, y: e.screenY } });
+      return;
+    }
+    const now = Date.now();
+    hoverCount = now - hoverTime < 260 ? hoverCount + 1 : 1;
+    hoverTime = now;
+    if (hoverCount > 15 && now - lastPetAt > 10000) {
+      hoverCount = 0;
+      lastPetAt = now;
+      void api.pointer({ action: "pet" });
+      void speakScene("petting", { playAudio: true, interruptHud: true });
+    }
+  });
+
+  stageWrap.addEventListener("dblclick", (e) => {
+    e.stopPropagation();
+    toggleHudPanel();
+  });
+
+  async function releasePointer(cancelled = false) {
+    if (!pointerState) return;
+    const prev = pointerState;
+    pointerState = null;
+    const res = await api.pointer({ action: cancelled ? "cancel" : "up" });
+    if (!cancelled && !prev.moved && !res?.moved) {
+      void handleCharacterSpeakClick();
+    }
+  }
+
+  stageWrap.addEventListener("pointerup", () => {
+    void releasePointer(false);
+  });
+  stageWrap.addEventListener("pointercancel", () => {
+    void releasePointer(true);
+  });
+  stageWrap.addEventListener("lostpointercapture", () => {
+    void releasePointer(true);
+  });
+  window.addEventListener("blur", () => {
+    void releasePointer(true);
+  });
+
+  stageWrap.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      void handleCharacterSpeakClick();
+    }
+  });
+
+  // 透明窗口精准穿透命中检测
+  window.addEventListener("mousemove", (e) => {
+    const active = Boolean(e.target && e.target.closest && e.target.closest(".interactive"));
+    if (lastHit !== active) {
+      lastHit = active;
+      api.setInteractiveHit(active);
+    }
+    updateEyeLookAt(e.clientX, e.clientY);
+  });
+  window.addEventListener("mouseleave", () => {
+    if (lastHit !== false) {
+      lastHit = false;
+      api.setInteractiveHit(false);
+    }
+  });
+
+  // ==================== 主进程推送订阅 ====================
+  function applySnapshot(next) {
+    if (!next) return;
+    const prevCharId = activeCharacterId;
+    const prevState = snapshot?.state;
+    const prevPersistent = snapshot?.persistentState;
+    const prevDialogueLang = snapshot?.dialogueLang;
+    const prevIdleChatter = snapshot?.config?.idleChatterEnabled;
+
+    if (snapshot && (!next.config.voiceEnabled || next.config.voiceVolume === 0)) {
+      VoiceAudio.stop();
+    }
+    snapshot = next;
+    if (next.config?.bubblePage && PAGES.includes(next.config.bubblePage)) {
+      selectedPage = next.config.bubblePage;
+    }
+    if (next.config?.activeHarnessFilter) {
+      selectedHarness = next.config.activeHarnessFilter;
+    }
+
+    const charChanged = Boolean(next.characterSpec && next.characterSpec.id !== prevCharId);
+    if (charChanged) {
+      transient2dExprCode = null;
+      syncCharacterVisual(true);
+    } else {
+      syncCharacterVisual(false);
+      if (next.state && next.state !== prevState) {
+        const anim = next.characterSpec?.stateAnimations?.[next.state];
+        if (anim && activeRenderMode === "spine") {
+          playCharacterExpression(anim, next.state, 2200);
+        }
+      }
+    }
+
+    if (prevDialogueLang && next.dialogueLang !== prevDialogueLang) {
+      refreshOpenSpeechLanguage();
+    }
+
+    if (prevIdleChatter !== next.config?.idleChatterEnabled || !idleChatterTimer) {
+      scheduleIdleChatter();
+    }
+
+    if (!hasGreetedStartup) {
+      hasGreetedStartup = true;
+      clearTimeout(startupGreetTimer);
+      startupGreetTimer = setTimeout(() => {
+        void speakScene("startup", { playAudio: true, interruptHud: false });
+      }, 700);
+    } else if (charChanged && prevCharId) {
+      clearTimeout(startupGreetTimer);
+      startupGreetTimer = setTimeout(() => {
+        void speakScene("startup", { playAudio: true, interruptHud: false });
+      }, 360);
+    } else if (prevPersistent && next.persistentState !== prevPersistent) {
+      if (
+        next.persistentState === "thinking" ||
+        next.persistentState === "warning" ||
+        next.persistentState === "error"
+      ) {
+        void speakScene(next.persistentState, {
+          playAudio: true,
+          respectCooldown: true,
+          interruptHud: false,
+        });
+      }
+    }
+
+    renderHud();
+  }
+
+  api.onSnapshot((data) => applySnapshot(data));
+  api.onCursor((pos) => {
+    if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
+      updateEyeLookAt(pos.x, pos.y);
+    }
+  });
+  api.onStep((step) => {
+    if (!snapshot?.config?.turnNotifyEnabled || !step) return;
+    void speakScene("success", {
+      playAudio: true,
+      respectCooldown: true,
+      interruptHud: false,
+    });
+    if (!bubbleClosed && snapshot.config.bubbleEnabled) {
+      const hName = HARNESS_LABELS[step.harness] || "本机";
+      showToast(
+        `${hName} 步骤完成`,
+        `${fmtNum(step.tokens?.total)} tok`,
+        `输入 ${fmtNum(step.tokens?.input)} · 输出 ${fmtNum(step.tokens?.output)}`,
+        "三端只读统计 · 绝不保存对话正文",
+        snapshot.config.bubbleAutoHideMs || 4500
+      );
+    }
+  });
+  api.onEasterEgg((egg) => {
+    if (!egg) return;
+    void speakEntry(egg, {
+      scene: egg.state || "multi_harness",
+      playAudio: true,
+      interruptHud: false,
+    });
+  });
+  api.onUpdateReady((info) => {
+    if (!info?.version) return;
+    showToast(
+      "发现新版本",
+      `v${info.version} 已就绪`,
+      info.notes || "点击此处立即重启应用更新",
+      "已通过 SHA256 安全校验",
+      12000,
+      () => api.sendCommand("relaunch-update")
+    );
+  });
+  api.onRecoverWebgl(() => {
+    if (snapshot?.characterSpec && activeRenderMode === "spine") {
+      mountSpineCharacter(snapshot.characterSpec);
+    }
+  });
+
+  window.addEventListener("beforeunload", () => {
+    VoiceAudio.stop();
+    disposeSpine();
+    clearTimeout(toastTimer);
+    clearTimeout(autoHideTimer);
+    clearTimeout(hideAnimTimer);
+    clearTimeout(speechHideTimer);
+    clearTimeout(speechAnimTimer);
+    clearTimeout(idleChatterTimer);
+    clearTimeout(startupGreetTimer);
+    clearTimeout(transient2dTimer);
+  });
+
+  const initial = await api.getSnapshot();
+  applySnapshot(initial);
+})();

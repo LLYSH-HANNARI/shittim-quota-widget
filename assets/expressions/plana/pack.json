@@ -1,0 +1,16 @@
+{
+  "name": "普拉娜 · 初始立绘差分包 (kivo.wiki)",
+  "states": {
+    "idle": "NP0035_spr_00.png",
+    "thinking": "NP0035_spr_01.png",
+    "warning": "NP0035_spr_06.png",
+    "error": "NP0035_spr_13.png",
+    "offline": "NP0035_spr_99.png",
+    "success": "NP0035_spr_15.png",
+    "petting": "NP0035_spr_17.png",
+    "pressed": "NP0035_spr_14.png",
+    "dragged": "NP0035_spr_07.png",
+    "multi_harness": "NP0035_spr_09.png",
+    "theme_conflict": "NP0035_spr_20.png"
+  }
+}

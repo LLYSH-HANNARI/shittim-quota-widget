@@ -1,0 +1,60 @@
+name: Release Shittim Quota Widget
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Run JS unit tests
+        run: npm run test:js
+      - name: Run Rust unit tests
+        run: npm run test:rust
+      - name: Build standalone Electron installers & runtime zip
+        run: npm run build:release
+      - name: Stage release assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          Copy-Item "dist-electron\Shittim-Quota-Widget-Setup-win-x64.exe" "dist-release\"
+          Copy-Item "dist-electron\Shittim-Quota-Widget-Portable-win-x64.exe" "dist-release\"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-win-x64
+          path: dist-release/*
+
+  publish:
+    needs: build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Generate release manifest
+        run: node scripts/package-runtime.mjs --manifest artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*

@@ -1,0 +1,76 @@
+{
+  "name": "antigravity-shittim-quota-widget",
+  "version": "2.1.0",
+  "author": "LLYSH-HANNARI",
+  "private": true,
+  "main": "app/main.js",
+  "description": "什亭额度挂件 v2.0 — 独立 Electron 桌面透明挂件（支持 Antigravity / Codex / DeepSeek Harness 三端只读监控、前台焦点主题仲裁、多开彩蛋、双模式表情差分与极轻 Rust 守望自启）",
+  "scripts": {
+    "start": "electron .",
+    "start:dev": "electron . --dev",
+    "package:runtime": "node scripts/package-runtime.mjs",
+    "test:js": "node --test test/*.test.js",
+    "test:rust": "cargo test --manifest-path installer/Cargo.toml",
+    "test": "npm run test:js && npm run test:rust",
+    "build:engine": "cargo build --release --manifest-path installer/Cargo.toml",
+    "build:electron": "cargo build --release --manifest-path installer/Cargo.toml && electron-builder --win dir",
+    "build:release": "node scripts/package-runtime.mjs --out dist-release && cargo build --release --manifest-path installer/Cargo.toml && electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "com.shittim.quota-widget",
+    "productName": "Shittim Quota Widget",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "app/**/*",
+      "version.json",
+      "package.json",
+      "!dist-electron",
+      "!dist-release",
+      "!installer",
+      "!test",
+      "!docs"
+    ],
+    "extraResources": [
+      {
+        "from": "src",
+        "to": "runtime",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "assets",
+        "to": "runtime/assets"
+      },
+      {
+        "from": "installer/target/release/ag-shittim-quota-widget.exe",
+        "to": "bin/ag-shittim-quota-widget.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "assets/logo.png"
+    },
+    "nsis": {
+      "artifactName": "Shittim-Quota-Widget-Setup-win-x64.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "portable": {
+      "artifactName": "Shittim-Quota-Widget-Portable-win-x64.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "fzstd": "^0.1.1"
+  }
+}

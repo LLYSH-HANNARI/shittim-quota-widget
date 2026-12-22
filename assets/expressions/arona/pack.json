@@ -1,0 +1,16 @@
+{
+  "name": "阿罗娜 · 初始立绘差分包 (kivo.wiki)",
+  "states": {
+    "idle": "arona_spr_Idle_01.png",
+    "thinking": "arona_spr_02.png",
+    "warning": "arona_spr_04.png",
+    "error": "arona_spr_30.png",
+    "offline": "arona_spr_99.png",
+    "success": "arona_spr_25.png",
+    "petting": "arona_spr_03.png",
+    "pressed": "arona_spr_18.png",
+    "dragged": "arona_spr_28.png",
+    "multi_harness": "arona_spr_21.png",
+    "theme_conflict": "arona_spr_27.png"
+  }
+}

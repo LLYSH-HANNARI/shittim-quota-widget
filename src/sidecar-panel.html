@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHITTIM QUOTA WIDGET // 控制面板</title>
+  <script src="/preload.js"></script>
+  <style>
+    :root {
+      --panel-bg: rgba(250, 253, 255, 0.96);
+      --panel-border: rgba(18, 138, 250, 0.34);
+      --row-bg: rgba(238, 247, 255, 0.86);
+      --row-border: rgba(18, 138, 250, 0.22);
+      --accent: #128AFA;
+      --accent-strong: #0B6ED6;
+      --accent-sub: #FF88BC;
+      --accent-soft: rgba(18, 138, 250, 0.12);
+      --text-primary: #132844;
+      --text-secondary: #436185;
+      --text-muted: #728CA8;
+      --text-on-accent: #FFFFFF;
+      --top-bar: linear-gradient(90deg, #128AFA 0%, #4DC2FF 72%, #FF88BC 100%);
+      --btn-shadow: 0 2px 0 #0B63C4;
+      --danger: #DC2626;
+    }
+    :root[data-theme="night"] {
+      color-scheme: dark;
+      --panel-bg: rgba(24, 18, 54, 0.98);
+      --panel-border: rgba(194, 168, 255, 0.34);
+      --row-bg: rgba(34, 25, 74, 0.80);
+      --row-border: rgba(194, 168, 255, 0.24);
+      --accent: #C2A8FF;
+      --accent-strong: #E1D4FF;
+      --accent-sub: #6EE7FF;
+      --accent-soft: rgba(194, 168, 255, 0.16);
+      --text-primary: #F3EEFF;
+      --text-secondary: #C4B8E4;
+      --text-muted: #8E82B4;
+      --text-on-accent: #140D2E;
+      --top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
+      --btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
+      --danger: #F87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: var(--panel-bg);
+      color: var(--text-primary);
+      font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    .header {
+      position: relative;
+      padding: 13px 14px 12px;
+      background: var(--row-bg);
+      border-bottom: 1px solid var(--row-border);
+    }
+    .header::after {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 2.5px;
+      background: var(--top-bar);
+    }
+    .title-row { display: flex; align-items: center; gap: 8px; }
+    .avatar-dot {
+      width: 24px; height: 24px; border-radius: 50%;
+      object-fit: cover; border: 1.5px solid var(--accent);
+      flex-shrink: 0;
+    }
+    .title { font-size: 14px; font-weight: 700; letter-spacing: 0.3px; }
+    .subtitle { font-size: 11px; color: var(--text-secondary); margin-top: 3px; }
+    .dev-badge {
+      display: none; margin-left: 5px; padding: 1px 6px; border-radius: 4px;
+      font-size: 10px; font-weight: 700; background: var(--accent-soft);
+      color: var(--accent-strong); border: 1px solid var(--row-border);
+    }
+    .body { padding: 12px 14px 20px; }
+    .section { margin-bottom: 13px; }
+    .section-label {
+      position: relative; isolation: isolate; display: inline-block;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10.5px; font-weight: 700; color: var(--accent-strong);
+      letter-spacing: 0.6px; margin-bottom: 8px; padding: 2px 10px;
+    }
+    .section-label::before {
+      content: ""; position: absolute; inset: 0; z-index: -1;
+      background: var(--accent-soft); border: 1px solid var(--row-border);
+      border-radius: 3px; transform: skewX(-12deg);
+    }
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--row-bg); border: 1px solid var(--row-border);
+      border-radius: 6px; padding: 8px 11px; margin-bottom: 7px;
+    }
+    .row-col { flex-direction: column; align-items: stretch; gap: 6px; }
+    .row-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .row-title { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
+    .row-desc { font-size: 11px; color: var(--text-secondary); line-height: 1.38; }
+    .btn {
+      border: 1px solid var(--accent); background: var(--accent);
+      color: var(--text-on-accent); padding: 6px 11px; border-radius: 5px;
+      font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      flex-shrink: 0; box-shadow: var(--btn-shadow); transition: all 0.14s ease;
+    }
+    .btn:hover { filter: brightness(1.06); }
+    .btn:active { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn.is-off {
+      border-color: var(--row-border); background: transparent;
+      color: var(--text-secondary); box-shadow: none; font-weight: 600;
+    }
+    .btn.is-off:hover { background: var(--accent-soft); color: var(--text-primary); }
+    .btn-danger {
+      border-color: var(--danger); background: transparent;
+      color: var(--danger); box-shadow: none;
+    }
+    .btn-danger:hover { background: rgba(220, 38, 38, 0.14); }
+    .seg-group {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 7px;
+    }
+    .seg-group.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .seg-group.cols-4 { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .seg-group.cols-5 { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+    .harness-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .h-pill {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; background: var(--row-bg);
+      border: 1px solid var(--row-border); color: var(--text-muted);
+    }
+    .h-pill.online { color: var(--text-primary); border-color: var(--accent); }
+    .h-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); }
+    .h-pill.online .dot { background: #22C55E; box-shadow: 0 0 6px rgba(34, 197, 94, 0.7); }
+    .check-row { display: flex; gap: 12px; flex-wrap: wrap; padding-top: 2px; }
+    .check-item { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; cursor: pointer; }
+    .seg-btn {
+      position: relative; isolation: isolate; border: none; background: transparent;
+      color: var(--text-secondary); padding: 7px 6px; font-size: 11.5px;
+      font-weight: 600; cursor: pointer; text-align: center;
+    }
+    .seg-btn::before {
+      content: ""; position: absolute; inset: 0 2px; z-index: -1;
+      background: var(--row-bg); border: 1px solid var(--row-border);
+      border-radius: 4px; transform: skewX(-10deg); transition: all 0.14s ease;
+    }
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn.active { color: var(--text-on-accent); font-weight: 700; }
+    .seg-btn.active::before {
+      border-color: var(--accent);
+      background: linear-gradient(100deg, var(--accent) 0 85%, var(--accent-sub) 85% 100%);
+      box-shadow: var(--btn-shadow);
+    }
+    .slider-wrap {
+      background: var(--row-bg); border: 1px solid var(--row-border);
+      border-radius: 6px; padding: 8px 11px 6px; margin-bottom: 7px;
+    }
+    .slider-head {
+      display: flex; justify-content: space-between; font-size: 12px;
+      font-weight: 600; margin-bottom: 5px;
+    }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .inline-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .input-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .field { display: flex; flex-direction: column; gap: 3px; }
+    .field label { font-size: 11px; color: var(--text-secondary); font-weight: 600; }
+    .text-input {
+      width: 100%; padding: 6px 8px; border-radius: 5px;
+      border: 1px solid var(--row-border); background: var(--panel-bg);
+      color: var(--text-primary); font-size: 12px; outline: none;
+    }
+    .text-input:focus { border-color: var(--accent); }
+    .mirror-row { display: flex; gap: 6px; align-items: center; }
+    .notice-box {
+      padding: 8px 10px; border-radius: 6px; margin-bottom: 8px;
+      background: var(--accent-soft); border: 1px solid var(--row-border);
+      font-size: 11px; color: var(--text-secondary); line-height: 1.45;
+    }
+    .update-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--accent-soft); border: 1px solid var(--accent);
+      border-radius: 6px; padding: 8px 10px; margin-bottom: 7px;
+    }
+    .update-banner.visible { display: flex; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(8, 12, 24, 0.6);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 99;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%; max-width: 340px; background: var(--panel-bg);
+      border: 1px solid var(--panel-border); border-radius: 8px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-title { font-size: 14px; font-weight: 700; color: var(--danger); }
+    .modal-desc { font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; }
+    .modal-check { display: flex; align-items: center; gap: 6px; font-size: 11.5px; cursor: pointer; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .footer {
+      text-align: center; font-size: 11px; color: var(--text-muted); margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title-row">
+      <img class="avatar-dot" id="headerAvatar" src="/assets/logo.png" alt="Arona" />
+      <div class="title">什亭额度挂件 <span id="verLabel" style="font-size:11px;opacity:.8;">v2.1.0</span><span class="dev-badge" id="devBadge">DEV</span></div>
+    </div>
+    <div class="subtitle">独立 Electron 透明桌宠 · Antigravity / Codex / DeepSeek Harness 三端只读监控</div>
+    <div class="harness-badges" id="harnessBadges">
+      <span class="h-pill" id="pillAgy"><span class="dot"></span>Antigravity</span>
+      <span class="h-pill" id="pillCodex"><span class="dot"></span>Codex</span>
+      <span class="h-pill" id="pillDsh"><span class="dot"></span>DeepSeek</span>
+      <span class="h-pill" id="pillTheme" style="margin-left:auto;">主题：—</span>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="section">
+      <div class="section-label">核心开关与角色形态</div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">启用什亭额度挂件</div>
+          <div class="row-desc">与什亭之匣控制面板双向实时同步；快捷键 Ctrl+Alt+S 随时唤回</div>
+        </div>
+        <button class="btn" id="btnEnabled">已启用</button>
+      </div>
+      <div class="seg-group" id="charModeGroup">
+        <button class="seg-btn" data-char="auto">跟随日夜</button>
+        <button class="seg-btn" data-char="arona">始终阿罗娜</button>
+        <button class="seg-btn" data-char="plana">始终普拉娜</button>
+      </div>
+      <div class="row row-col">
+        <div class="row-info">
+          <div class="row-title">日夜样式自动跟随源（多端冲突仲裁）</div>
+          <div class="row-desc" id="themeSourceDesc">默认跟随当前前台焦点窗口的 Harness（切 Antigravity 黑夜变普拉娜，切 Codex 白天变阿罗娜）</div>
+        </div>
+        <div class="seg-group cols-5" id="themeSourceGroup" style="margin-bottom:0;">
+          <button class="seg-btn" data-ts="active_harness">焦点</button>
+          <button class="seg-btn" data-ts="antigravity">AGY</button>
+          <button class="seg-btn" data-ts="codex">Codex</button>
+          <button class="seg-btn" data-ts="deepseek">DSH</button>
+          <button class="seg-btn" data-ts="system">系统</button>
+        </div>
+      </div>
+      <div class="seg-group cols-2" id="displayModeGroup">
+        <button class="seg-btn" data-display="host">窗口跟随（框定在 Harness 内）</button>
+        <button class="seg-btn" data-display="desktop">桌面常驻（恢复桌面原位）</button>
+      </div>
+      <div class="slider-wrap">
+        <div class="slider-head">
+          <span>挂件角色尺寸</span>
+          <span id="scaleVal">210 px</span>
+        </div>
+        <input type="range" id="scaleRange" min="140" max="360" step="5" />
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">快速定位</div>
+          <div class="row-desc">吸附到左下/右下角或恢复默认坐标</div>
+        </div>
+        <div class="inline-actions">
+          <button class="btn is-off" id="btnDockLeft">左下</button>
+          <button class="btn is-off" id="btnDockRight">右下</button>
+          <button class="btn is-off" id="btnResetPos">重置</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">HUD 气泡与交互</div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">底部常驻紧凑双额度条</div>
+          <div class="row-desc">在角色脚下常驻显示精简进度条，点击展开 3 页详细额度面板</div>
+        </div>
+        <button class="btn" id="btnCompactBar"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">空闲自动闲聊气泡</div>
+          <div class="row-desc">空闲待机时每隔 3–6 分钟随机冒出一条原声台词气泡（静音不打扰）</div>
+        </div>
+        <button class="btn" id="btnIdleChatter"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">Spine 眼神追踪光标</div>
+          <div class="row-desc">阿罗娜 / 普拉娜的视线与头部随鼠标轻微跟随</div>
+        </div>
+        <button class="btn" id="btnEyeTrack"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">模型步骤完成提醒</div>
+          <div class="row-desc">当本机日志出现新完成步骤时触发角色表情与简短通知</div>
+        </div>
+        <button class="btn" id="btnTurnNotify"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">鼠标穿透</div>
+          <div class="row-desc">开启后点击直接穿过挂件；按 Ctrl+Alt+Shift+S 立即恢复</div>
+        </div>
+        <button class="btn" id="btnClickThrough"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">多 Harness 同开文本彩蛋</div>
+          <div class="row-desc">同时打开 ≥2 个 Harness 或出现昼夜冲突时触发专属吐槽（30 分钟冷却防刷屏）</div>
+        </div>
+        <button class="btn" id="btnEasterEgg"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">减少动效</div>
+          <div class="row-desc">停用悬浮动画、自动眨眼与气泡过渡以降低功耗</div>
+        </div>
+        <button class="btn" id="btnReducedMotion"></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">随三端自启动（极轻守望 · 防重开）</div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">随 Antigravity / Codex / DSH 自动启动</div>
+          <div class="row-desc" id="autostartDesc">开启后注册极轻 Rust 守望（约 3MB 内存，无 GPU 占用），配合单实例互斥锁绝不重复启动</div>
+        </div>
+        <button class="btn" id="btnAutoStartHarnesses"></button>
+      </div>
+      <div class="row row-col">
+        <div class="row-info">
+          <div class="row-title">触发自启动的目标 Harness</div>
+        </div>
+        <div class="check-row">
+          <label class="check-item"><input type="checkbox" id="chkTargetAgy" /><span>Antigravity</span></label>
+          <label class="check-item"><input type="checkbox" id="chkTargetCodex" /><span>Codex (ChatGPT)</span></label>
+          <label class="check-item"><input type="checkbox" id="chkTargetDsh" /><span>DeepSeek Harness</span></label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">三端全部关闭时自动退出挂件</div>
+          <div class="row-desc">释放 Electron 内存，下次打开任一 Harness 时自动再次拉起（桌面常驻模式不退出）</div>
+        </div>
+        <button class="btn" id="btnAutoExitClosed"></button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">表情差分与渲染模式</div>
+      <div class="seg-group cols-2" id="renderModeGroup">
+        <button class="seg-btn" data-render="spine">Spine 动态骨骼</button>
+        <button class="seg-btn" data-render="sprite2d">2D 自定义差分包</button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">表情差分目录 (内置 35+22 张 · 支持外部覆盖)</div>
+          <div class="row-desc" id="exprPackDesc">已内置阿罗娜与普拉娜完整立绘差分，切 2D 模式即刻可用；外部目录放入同名图可覆盖热重载</div>
+        </div>
+        <div class="inline-actions">
+          <button class="btn is-off" id="btnOpenExprDir">打开目录</button>
+          <button class="btn is-off" id="btnReloadExpr">刷新</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">台词气泡与角色语音（默认静音）</div>
+      <div class="row row-col">
+        <div class="row-info">
+          <div class="row-title">台词显示语言（中 / 日 / 英）</div>
+          <div class="row-desc" id="dialogueLangDesc">默认跟随电脑系统语言；仅影响角色台词气泡与多开彩蛋文本，可与下方语音配音独立搭配</div>
+        </div>
+        <div class="seg-group cols-4" id="dialogueLangGroup" style="margin-bottom:0;">
+          <button class="seg-btn" data-dlang="auto">跟随系统</button>
+          <button class="seg-btn" data-dlang="zh">中文</button>
+          <button class="seg-btn" data-dlang="jp">日本語</button>
+          <button class="seg-btn" data-dlang="en">English</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">开启角色语音</div>
+          <div class="row-desc">点击、摸头、欢迎及重要状态事件自动播放内聚 .ogg 语音（待机闲聊保持静音）</div>
+        </div>
+        <button class="btn" id="btnVoiceEnabled"></button>
+      </div>
+      <div class="seg-group cols-2" id="voiceLangGroup">
+        <button class="seg-btn" data-lang="jp">日语原声 (JP)</button>
+        <button class="seg-btn" data-lang="zh">中文配音 (ZH · 缺省回退日语)</button>
+      </div>
+      <div class="slider-wrap">
+        <div class="slider-head">
+          <span>语音音量</span>
+          <span id="volVal">55%</span>
+        </div>
+        <input type="range" id="volRange" min="0" max="100" step="1" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">额度数据源与安全边界</div>
+      <div class="notice-box">
+        <strong>安全红线与额度分工：</strong>绝不触碰任何 OAuth Token / Cookie / auth.json / .credentials.yaml，绝不向外部发请求，绝不保存聊天正文。Antigravity 与 Codex 展示剩余额度百分比；DeepSeek Harness 暂无 Token Plan，仅展示 Token 用量统计。
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">Antigravity 本机随行服务剩余额度</div>
+          <div class="row-desc">默认开启。仅向本机 127.0.0.1 随行服务查询各模型剩余比例；关闭后仅保留本地日志用量统计</div>
+        </div>
+        <button class="btn" id="btnLocalRpc"></button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">立即同步额度与日志</div>
+          <div class="row-desc" id="refreshHint">立即重新扫描三端本机日志；若已开启本机随行服务则同步拉取模型剩余比例</div>
+        </div>
+        <button class="btn" id="btnRefreshNow">立即刷新</button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">手动记录额度覆盖</div>
+          <div class="row-desc">手动填写 5 小时 / 1 周百分比（标注为手动记录）</div>
+        </div>
+        <button class="btn" id="btnManualQuota"></button>
+      </div>
+      <div class="row row-col" id="manualInputsWrap" style="display:none;">
+        <div class="input-pair">
+          <div class="field">
+            <label for="input5h">5 小时剩余 (%)</label>
+            <input type="number" id="input5h" class="text-input" min="0" max="100" step="1" placeholder="0-100" />
+          </div>
+          <div class="field">
+            <label for="input1w">1 周剩余 (%)</label>
+            <input type="number" id="input1w" class="text-input" min="0" max="100" step="1" placeholder="0-100" />
+          </div>
+        </div>
+        <button class="btn" id="btnSaveManual">保存手动额度</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label">版本更新（双层热更新）</div>
+      <div class="update-banner" id="updateBanner">
+        <div class="row-info">
+          <div class="row-title" id="updateTitle">新版本已就绪</div>
+          <div class="row-desc" id="updateNotes"></div>
+        </div>
+        <button class="btn" id="btnRelaunch">立即重启</button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">当前版本：<span id="curVerText">v2.1.0</span></div>
+          <div class="row-desc" id="updateDesc">上次检查：尚未检查</div>
+        </div>
+        <button class="btn" id="btnCheckUpdate">检查更新</button>
+      </div>
+      <div class="row">
+        <div class="row-info">
+          <div class="row-title">每 12 小时自动检查更新</div>
+          <div class="row-desc">后台校验新版本后通知重启独立挂件生效</div>
+        </div>
+        <button class="btn" id="btnAutoUpdate"></button>
+      </div>
+      <div class="row row-col">
+        <div class="row-info">
+          <div class="row-title">GitHub 镜像前缀</div>
+          <div class="row-desc">留空直连；国内可填如 https://gh-proxy.com/</div>
+        </div>
+        <div class="mirror-row">
+          <input type="text" class="text-input" id="mirrorInput" placeholder="留空直连" />
+          <button class="btn" id="btnSaveMirror">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">纯独立桌面应用 · 绝不修改 Antigravity / Codex / DSH 原生文件</div>
+  </div>
+
+  <script>
+    (function () {
+      const token = new URLSearchParams(window.location.search).get("token") || "";
+      async function apiFetch(url, options) {
+        if (window.sidecar && typeof window.sidecar.fetch === "function") {
+          return window.sidecar.fetch(url, options);
+        }
+        const opts = Object.assign({}, options || {});
+        const headers = new Headers(opts.headers || {});
+        headers.set("Content-Type", "application/json");
+        if (token) headers.set("X-Sidecar-Token", token);
+        opts.headers = headers;
+        return fetch(url, opts);
+      }
+
+      let cfg = {};
+      let updateState = {};
+      let themeInfo = {};
+      let harnessInfo = {};
+      let exprPacks = null;
+      let systemDialogueLang = "zh";
+      let isNight = false;
+      let isStandalone = false;
+      let checkingUpdate = false;
+      let updateHint = "";
+
+      const $ = (id) => document.getElementById(id);
+      function setToggleBtn(id, on, onText = "已启用", offText = "已禁用") {
+        const el = $(id);
+        if (!el) return;
+        el.textContent = on ? onText : offText;
+        el.classList.toggle("is-off", !on);
+      }
+
+      function render() {
+        const effectiveNight =
+          cfg.characterMode === "plana"
+            ? true
+            : cfg.characterMode === "arona"
+              ? false
+              : isNight;
+        document.documentElement.setAttribute("data-theme", effectiveNight ? "night" : "day");
+        $("headerAvatar").src = effectiveNight ? "/assets/plana-avatar.png" : "/assets/logo.png";
+
+        setToggleBtn("btnEnabled", cfg.enabled !== false);
+        setToggleBtn("btnCompactBar", cfg.compactBarVisible !== false);
+        setToggleBtn("btnIdleChatter", cfg.idleChatterEnabled !== false, "已开启", "已关闭");
+        setToggleBtn("btnEyeTrack", cfg.eyeTrackingEnabled !== false);
+        setToggleBtn("btnTurnNotify", cfg.turnNotifyEnabled !== false);
+        setToggleBtn("btnClickThrough", Boolean(cfg.clickThrough), "已开启", "已关闭");
+        setToggleBtn("btnReducedMotion", Boolean(cfg.reducedMotion), "已开启", "已关闭");
+        setToggleBtn("btnEasterEgg", cfg.easterEggEnabled !== false, "已开启", "已关闭");
+        setToggleBtn("btnAutoStartHarnesses", Boolean(cfg.autoStartWithHarnesses), "已开启", "已关闭");
+        setToggleBtn("btnAutoExitClosed", cfg.autoExitWhenHarnessesClosed !== false, "已开启", "常驻");
+        setToggleBtn("btnVoiceEnabled", Boolean(cfg.voiceEnabled), "已开启", "静音");
+        setToggleBtn("btnLocalRpc", Boolean(cfg.localRpcEnabled), "已开启", "已关闭");
+        setToggleBtn("btnManualQuota", Boolean(cfg.manualQuotaEnabled), "已开启", "已关闭");
+
+        const targets = cfg.autoStartTargets || {};
+        $("chkTargetAgy").checked = targets.antigravity !== false;
+        $("chkTargetCodex").checked = targets.codex !== false;
+        $("chkTargetDsh").checked = targets.deepseek !== false;
+
+        const running = harnessInfo?.running || [];
+        $("pillAgy").classList.toggle("online", running.includes("antigravity"));
+        $("pillCodex").classList.toggle("online", running.includes("codex"));
+        $("pillDsh").classList.toggle("online", running.includes("deepseek"));
+        const decided = themeInfo?.decidedBy || "system";
+        $("pillTheme").textContent = themeInfo?.hasThemeConflict
+          ? `昼夜冲突 · 焦点:${decided}`
+          : `主题源:${decided}`;
+
+        document.querySelectorAll("#charModeGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.char === (cfg.characterMode || "auto"));
+        });
+        document.querySelectorAll("#themeSourceGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.ts === (cfg.themeSourceMode || "active_harness"));
+        });
+        document.querySelectorAll("#renderModeGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.render === (cfg.renderMode || "spine"));
+        });
+        document.querySelectorAll("#displayModeGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.display === (cfg.displayMode || "host"));
+        });
+
+        if (exprPacks) {
+          const ac = exprPacks.arona?.count || 0;
+          const pc = exprPacks.plana?.count || 0;
+          const srcLabel =
+            exprPacks.arona?.source === "merged" || exprPacks.plana?.source === "merged"
+              ? "内置+外部覆盖"
+              : exprPacks.arona?.source === "external" || exprPacks.plana?.source === "external"
+                ? "外部自定义"
+                : "内置全量包";
+          $("exprPackDesc").textContent =
+            ac + pc > 0
+              ? `已就绪（${srcLabel}）：阿罗娜 ${ac} 张 / 普拉娜 ${pc} 张（修改外部图片实时热重载）`
+              : "未检测到差分图片，将自动回退 Spine 动态骨骼";
+        }
+        const langLabels = { zh: "中文", jp: "日本語", en: "English" };
+        document.querySelectorAll("#dialogueLangGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.dlang === (cfg.dialogueLang || "auto"));
+        });
+        $("dialogueLangDesc").textContent =
+          (cfg.dialogueLang || "auto") === "auto"
+            ? `当前跟随系统语言（已识别：${langLabels[systemDialogueLang] || "English"}），可与下方语音配音独立搭配`
+            : `已手动锁定台词显示语言（${langLabels[cfg.dialogueLang] || cfg.dialogueLang}），与下方语音配音独立搭配`;
+        document.querySelectorAll("#voiceLangGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.lang === (cfg.voiceLang || "jp"));
+        });
+
+        const sc = Number(cfg.scale || 210);
+        $("scaleRange").value = sc;
+        $("scaleVal").textContent = sc + " px";
+
+        const vol = Math.round(Number(cfg.voiceVolume ?? 0.55) * 100);
+        $("volRange").value = vol;
+        $("volVal").textContent = vol + "%";
+
+        $("manualInputsWrap").style.display = cfg.manualQuotaEnabled ? "flex" : "none";
+        if (document.activeElement !== $("input5h")) {
+          $("input5h").value = cfg.manualFiveHour ?? "";
+        }
+        if (document.activeElement !== $("input1w")) {
+          $("input1w").value = cfg.manualWeekly ?? "";
+        }
+
+        const ver = updateState.version || "2.1.0";
+        $("verLabel").textContent = "v" + ver;
+        $("curVerText").textContent = "v" + ver;
+        $("devBadge").style.display = updateState.isDevMode ? "inline-block" : "none";
+        $("updateBanner").classList.toggle("visible", Boolean(updateState.pendingUpdateVersion));
+        if (updateState.pendingUpdateVersion) {
+          $("updateTitle").textContent = "新版本 v" + updateState.pendingUpdateVersion + " 已就绪";
+          $("updateNotes").textContent = updateState.pendingUpdateNotes || "重启独立挂件后立即生效";
+        }
+        $("btnCheckUpdate").disabled = checkingUpdate;
+        $("btnCheckUpdate").textContent = checkingUpdate ? "检查中..." : "检查更新";
+        $("updateDesc").textContent =
+          updateHint ||
+          (updateState.lastCheckAt
+            ? "上次检查：" + new Date(updateState.lastCheckAt).toLocaleString()
+            : "上次检查：尚未检查");
+        setToggleBtn("btnAutoUpdate", updateState.autoUpdate !== false);
+        if (document.activeElement !== $("mirrorInput")) {
+          $("mirrorInput").value = updateState.mirrorPrefix || "";
+        }
+      }
+
+      async function saveConfig(partial) {
+        cfg = Object.assign({}, cfg, partial);
+        render();
+        try {
+          const r = await apiFetch("/api/config", {
+            method: "POST",
+            body: JSON.stringify(partial),
+          });
+          const d = await r.json();
+          if (d && d.ok && d.config) {
+            cfg = d.config;
+            render();
+          }
+        } catch (_) {}
+      }
+
+      async function loadState() {
+        try {
+          const r = await apiFetch("/api/state");
+          const d = await r.json();
+          if (d && d.ok) {
+            cfg = d.config || {};
+            updateState = d.updateState || {};
+            themeInfo = d.theme || {};
+            harnessInfo = d.harnesses || {};
+            exprPacks = d.expressionPacks || null;
+            systemDialogueLang = d.systemDialogueLang || "zh";
+            isStandalone = Boolean(d.standalone);
+            isNight = Boolean(d.isNight);
+            render();
+          }
+        } catch (_) {}
+      }
+
+      $("btnEnabled").addEventListener("click", () => saveConfig({ enabled: cfg.enabled === false }));
+      $("btnCompactBar").addEventListener("click", () => saveConfig({ compactBarVisible: cfg.compactBarVisible === false }));
+      $("btnIdleChatter").addEventListener("click", () => saveConfig({ idleChatterEnabled: cfg.idleChatterEnabled === false }));
+      $("btnEyeTrack").addEventListener("click", () => saveConfig({ eyeTrackingEnabled: cfg.eyeTrackingEnabled === false }));
+      $("btnTurnNotify").addEventListener("click", () => saveConfig({ turnNotifyEnabled: cfg.turnNotifyEnabled === false }));
+      $("btnClickThrough").addEventListener("click", () => saveConfig({ clickThrough: !cfg.clickThrough }));
+      $("btnReducedMotion").addEventListener("click", () => saveConfig({ reducedMotion: !cfg.reducedMotion }));
+      $("btnEasterEgg").addEventListener("click", () => saveConfig({ easterEggEnabled: cfg.easterEggEnabled === false }));
+      $("btnAutoStartHarnesses").addEventListener("click", () =>
+        saveConfig({ autoStartWithHarnesses: !cfg.autoStartWithHarnesses })
+      );
+      $("btnAutoExitClosed").addEventListener("click", () =>
+        saveConfig({ autoExitWhenHarnessesClosed: cfg.autoExitWhenHarnessesClosed === false })
+      );
+      const saveTargets = () =>
+        saveConfig({
+          autoStartTargets: {
+            antigravity: $("chkTargetAgy").checked,
+            codex: $("chkTargetCodex").checked,
+            deepseek: $("chkTargetDsh").checked,
+          },
+        });
+      $("chkTargetAgy").addEventListener("change", saveTargets);
+      $("chkTargetCodex").addEventListener("change", saveTargets);
+      $("chkTargetDsh").addEventListener("change", saveTargets);
+
+      $("btnOpenExprDir").addEventListener("click", () => {
+        apiFetch("/api/open-expressions", { method: "POST", body: "{}" }).catch(() => {});
+      });
+      $("btnReloadExpr").addEventListener("click", async () => {
+        const r = await apiFetch("/api/reload-expressions", { method: "POST", body: "{}" }).catch(() => null);
+        if (r) {
+          const d = await r.json().catch(() => null);
+          if (d?.expressionPacks) {
+            exprPacks = d.expressionPacks;
+            render();
+          }
+        }
+      });
+
+      $("btnVoiceEnabled").addEventListener("click", () => saveConfig({ voiceEnabled: !cfg.voiceEnabled }));
+      $("btnLocalRpc").addEventListener("click", () => saveConfig({ localRpcEnabled: !cfg.localRpcEnabled }));
+      $("btnManualQuota").addEventListener("click", () => saveConfig({ manualQuotaEnabled: !cfg.manualQuotaEnabled }));
+
+      document.querySelectorAll("#charModeGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ characterMode: b.dataset.char }));
+      });
+      document.querySelectorAll("#themeSourceGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ themeSourceMode: b.dataset.ts }));
+      });
+      document.querySelectorAll("#renderModeGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ renderMode: b.dataset.render }));
+      });
+      document.querySelectorAll("#displayModeGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ displayMode: b.dataset.display }));
+      });
+      document.querySelectorAll("#dialogueLangGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ dialogueLang: b.dataset.dlang }));
+      });
+      document.querySelectorAll("#voiceLangGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ voiceLang: b.dataset.lang }));
+      });
+
+      $("scaleRange").addEventListener("input", (e) => {
+        const v = Number(e.target.value);
+        $("scaleVal").textContent = v + " px";
+      });
+      $("scaleRange").addEventListener("change", (e) => {
+        saveConfig({ scale: Number(e.target.value) });
+      });
+
+      $("volRange").addEventListener("input", (e) => {
+        $("volVal").textContent = e.target.value + "%";
+      });
+      $("volRange").addEventListener("change", (e) => {
+        saveConfig({ voiceVolume: Number(e.target.value) / 100 });
+      });
+
+      $("btnDockLeft").addEventListener("click", () => saveConfig({ dockSide: "left", offsetX: 0, offsetY: 12 }));
+      $("btnDockRight").addEventListener("click", () => saveConfig({ dockSide: "right", offsetX: 12, offsetY: 12 }));
+      $("btnResetPos").addEventListener("click", () =>
+        saveConfig({ dockSide: "right", offsetX: 20, offsetY: 16, desktopX: null, desktopY: null })
+      );
+
+      $("btnSaveManual").addEventListener("click", () => {
+        const v5 = $("input5h").value === "" ? null : Number($("input5h").value);
+        const v1 = $("input1w").value === "" ? null : Number($("input1w").value);
+        saveConfig({ manualFiveHour: v5, manualWeekly: v1 });
+      });
+
+      $("btnRefreshNow").addEventListener("click", async () => {
+        $("btnRefreshNow").disabled = true;
+        $("refreshHint").textContent = "已发送刷新指令至挂件主进程...";
+        try {
+          await apiFetch("/api/refresh", { method: "POST", body: "{}" });
+        } catch (_) {}
+        setTimeout(() => {
+          $("btnRefreshNow").disabled = false;
+          $("refreshHint").textContent = "刷新指令已触发，请查看挂件额度显示";
+        }, 900);
+      });
+
+      $("btnAutoUpdate").addEventListener("click", async () => {
+        const next = updateState.autoUpdate === false;
+        const r = await apiFetch("/api/update/config", {
+          method: "POST",
+          body: JSON.stringify({ autoUpdate: next }),
+        });
+        const d = await r.json();
+        if (d && d.updateState) updateState = d.updateState;
+        render();
+      });
+
+      $("btnSaveMirror").addEventListener("click", async () => {
+        const r = await apiFetch("/api/update/config", {
+          method: "POST",
+          body: JSON.stringify({ mirrorPrefix: $("mirrorInput").value.trim() }),
+        });
+        const d = await r.json();
+        if (d && d.updateState) updateState = d.updateState;
+        updateHint = "镜像配置已保存";
+        render();
+      });
+
+      $("btnCheckUpdate").addEventListener("click", async () => {
+        checkingUpdate = true;
+        updateHint = "正在连接 GitHub Release...";
+        render();
+        try {
+          const r = await apiFetch("/api/update/check", { method: "POST", body: "{}" });
+          const d = await r.json();
+          if (d && d.updateState) updateState = d.updateState;
+          if (d && d.ok && d.result) {
+            updateHint =
+              d.result.status === "up_to_date"
+                ? "当前已是最新版本"
+                : "已下载 v" + (d.result.version || "") + "，重启生效";
+          } else {
+            updateHint = "检查失败：" + (d?.error || "网络异常");
+          }
+        } catch (_) {
+          updateHint = "检查失败：无法连接本地服务";
+        }
+        checkingUpdate = false;
+        render();
+      });
+
+      $("btnRelaunch").addEventListener("click", async () => {
+        $("btnRelaunch").disabled = true;
+        $("btnRelaunch").textContent = "正在重启...";
+        await apiFetch("/api/relaunch", { method: "POST", body: "{}" }).catch(() => {});
+      });
+
+      loadState();
+      setInterval(loadState, 2500);
+    })();
+  </script>
+</body>
+</html>

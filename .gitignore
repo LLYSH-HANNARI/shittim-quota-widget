@@ -1,0 +1,70 @@
+# ==================== 依赖与构建产物 ====================
+node_modules/
+installer/target/
+installer/embedded/*.zip
+dist-release/
+dist-electron/
+dist/
+build/
+out/
+release/
+coverage/
+.cache/
+*.tsbuildinfo
+
+# 打包安装包与压缩归档（避免误传大体积二进制产物）
+*.exe
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+*.zip
+*.7z
+*.tar.gz
+*.pdb
+
+# ==================== 日志、临时与备份文件 ====================
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+*.bak
+*.orig
+*.swp
+*.swo
+*~
+
+# ==================== 本地运行态与敏感凭据 ====================
+.env
+.env.*
+*.pem
+*.key
+auth.json
+.credentials.yaml
+.app.lock
+usage-ledger.json
+shittim-config.json
+config.local.json
+
+# ==================== IDE / 编辑器 / Agent 本地目录 ====================
+.vscode/
+.idea/
+.cursor/
+.claude/
+.gemini/
+
+# ==================== 操作系统垃圾文件 ====================
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# ==================== 本地文档（保留原有配置） ====================
+docs/

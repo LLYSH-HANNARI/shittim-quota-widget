@@ -1,0 +1,242 @@
+{
+  "character": "plana",
+  "sourcePage": "https://kivo.wiki/data/character/173?mode=appreciation",
+  "galleryCategory": "初始立绘差分",
+  "totalImages": 22,
+  "packName": "普拉娜 · 初始立绘差分包 (kivo.wiki)",
+  "stateMappings": {
+    "idle": "NP0035_spr_00.png",
+    "thinking": "NP0035_spr_01.png",
+    "warning": "NP0035_spr_06.png",
+    "error": "NP0035_spr_13.png",
+    "offline": "NP0035_spr_99.png",
+    "success": "NP0035_spr_15.png",
+    "petting": "NP0035_spr_17.png",
+    "pressed": "NP0035_spr_14.png",
+    "dragged": "NP0035_spr_07.png",
+    "multi_harness": "NP0035_spr_09.png",
+    "theme_conflict": "NP0035_spr_20.png"
+  },
+  "images": [
+    {
+      "file": "NP0035_spr_00.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241523,
+      "note": "冷静默认待机",
+      "mappedStates": [
+        "idle"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_00.png"
+    },
+    {
+      "file": "NP0035_spr_01.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241031,
+      "note": "微蹙眉专注分析",
+      "mappedStates": [
+        "thinking"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_01.png"
+    },
+    {
+      "file": "NP0035_spr_02.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241111,
+      "note": "平静侧目",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_02.png"
+    },
+    {
+      "file": "NP0035_spr_03.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241859,
+      "note": "轻微微笑",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_03.png"
+    },
+    {
+      "file": "NP0035_spr_04.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 246785,
+      "note": "光环闪烁流汗紧张",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_04.png"
+    },
+    {
+      "file": "NP0035_spr_05.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 242737,
+      "note": "惊讶张嘴",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_05.png"
+    },
+    {
+      "file": "NP0035_spr_06.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 246539,
+      "note": "警戒红瞳+光环异常",
+      "mappedStates": [
+        "warning"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_06.png"
+    },
+    {
+      "file": "NP0035_spr_07.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 240529,
+      "note": "慌张流汗",
+      "mappedStates": [
+        "dragged"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_07.png"
+    },
+    {
+      "file": "NP0035_spr_08.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 242344,
+      "note": "面色微沉",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_08.png"
+    },
+    {
+      "file": "NP0035_spr_09.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 245487,
+      "note": "星星眼微红脸（惊喜）",
+      "mappedStates": [
+        "multi_harness"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_09.png"
+    },
+    {
+      "file": "NP0035_spr_10.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 243982,
+      "note": "光环异常大声提醒",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_10.png"
+    },
+    {
+      "file": "NP0035_spr_11.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241765,
+      "note": "严肃微怒",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_11.png"
+    },
+    {
+      "file": "NP0035_spr_12.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 247454,
+      "note": "流汗为难",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_12.png"
+    },
+    {
+      "file": "NP0035_spr_13.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 253788,
+      "note": "蚊香眼故障+光环异常",
+      "mappedStates": [
+        "error"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_13.png"
+    },
+    {
+      "file": "NP0035_spr_14.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241833,
+      "note": "< 脸红被戳反应",
+      "mappedStates": [
+        "pressed"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_14.png"
+    },
+    {
+      "file": "NP0035_spr_15.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 241969,
+      "note": "温柔微笑（成功）",
+      "mappedStates": [
+        "success"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_15.png"
+    },
+    {
+      "file": "NP0035_spr_16.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 239427,
+      "note": "闭眼微笑",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_16.png"
+    },
+    {
+      "file": "NP0035_spr_17.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 240211,
+      "note": "脸红闭眼微笑+音符光环（摸头）",
+      "mappedStates": [
+        "petting"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_17.png"
+    },
+    {
+      "file": "NP0035_spr_18.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 244656,
+      "note": "微红脸害羞",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_18.png"
+    },
+    {
+      "file": "NP0035_spr_19.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 243276,
+      "note": "阴影低落严肃",
+      "mappedStates": [],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_19.png"
+    },
+    {
+      "file": "NP0035_spr_20.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 248795,
+      "note": "重阴影+光环异常",
+      "mappedStates": [
+        "theme_conflict"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_20.png"
+    },
+    {
+      "file": "NP0035_spr_99.png",
+      "width": 458,
+      "height": 501,
+      "bytes": 238459,
+      "note": "平静闭眼待机（离线/休息）",
+      "mappedStates": [
+        "offline"
+      ],
+      "sourceUrl": "https://static.kivo.wiki/images/students/%E6%99%AE%E6%8B%89%E5%A8%9C/gallery/%E5%88%9D%E5%A7%8B%E7%AB%8B%E7%BB%98%E5%B7%AE%E5%88%86/NP0035_spr_99.png"
+    }
+  ]
+}

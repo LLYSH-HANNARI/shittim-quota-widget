@@ -1,0 +1,3681 @@
+{
+  "character": "plana",
+  "displayName": "普拉娜",
+  "sourcePage": "https://kivo.wiki/data/character/173?mode=voice",
+  "note": "保留原有根节点预设语音文件不动；本清单收录日服语音与国服语音下「大厅」「战斗」「其他」全量采集音频与三语台词。translationSource 标明 kivo.wiki（页面原始提供）、kivo.wiki(paired)（同页日/国服同名条目互补）或 supplemented（基于现有文本补全翻译）。",
+  "totalVoices": 146,
+  "counts": {
+    "jp": {
+      "lobby": 70,
+      "battle": 8,
+      "other": 27
+    },
+    "cn": {
+      "lobby": 36,
+      "battle": 5,
+      "other": 0
+    }
+  },
+  "translationStats": {
+    "jp_native": 104,
+    "jp_paired": 40,
+    "jp_supplemented": 1,
+    "zh_native": 107,
+    "zh_paired": 0,
+    "zh_supplemented": 38,
+    "en_supplemented": 145,
+    "empty": 1
+  },
+  "voices": [
+    {
+      "id": "plana_jp_lobby_001",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Default_TTS.ogg",
+      "file": "jp/lobby/NP0035_Default_TTS.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/n4JNdqtCqZ4m5iszRxvQTGTGj8xbDHN4.ogg",
+      "bytes": 10342,
+      "transcript": "先生。",
+      "translations": {
+        "jp": "先生。",
+        "zh": "老师。",
+        "en": "Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_002",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_AronaSleepPeek_In_1_2.ogg",
+      "file": "jp/lobby/NP0035_Work_AronaSleepPeek_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/DgMk81nfLnQ94YiSN6RZRXuw26rvOwFQ.ogg",
+      "bytes": 16062,
+      "transcript": "寝ているのでしょうか？",
+      "translations": {
+        "jp": "寝ているのでしょうか？",
+        "zh": "是睡着了吗？",
+        "en": "Is she asleep?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_003",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_AronaSleepPeek_In_2_2.ogg",
+      "file": "jp/lobby/NP0035_Work_AronaSleepPeek_In_2_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/a2kv4dDoefWysFZtvJnobG9tarsdpUf9.ogg",
+      "bytes": 23392,
+      "transcript": "やはり、寝てますね。",
+      "translations": {
+        "jp": "やはり、寝てますね。",
+        "zh": "果然，在睡觉呢。",
+        "en": "She really is asleep."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_004",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_AronaSleepSit_In_1_2.ogg",
+      "file": "jp/lobby/NP0035_Work_AronaSleepSit_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/PUI6QscB5OOKNdPNJlHYP9Js0alniPk3.ogg",
+      "bytes": 14614,
+      "transcript": "イチゴミルク？",
+      "translations": {
+        "jp": "イチゴミルク？",
+        "zh": "草莓牛奶？",
+        "en": "Strawberry milk?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_005",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_AronaSleepSit_In_2_2.ogg",
+      "file": "jp/lobby/NP0035_Work_AronaSleepSit_In_2_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/C8SqmVJzJ6pu2RWbnm1S1ktoLcmXNxxY.ogg",
+      "bytes": 31489,
+      "transcript": "先輩、そろそろ起きないと。",
+      "translations": {
+        "jp": "先輩、そろそろ起きないと。",
+        "zh": "前辈，差不多该起床了。",
+        "en": "Senpai, it's about time to wake up."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_006",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_AronaSleepSit_Talk_4_2.ogg",
+      "file": "jp/lobby/NP0035_Work_AronaSleepSit_Talk_4_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/cMPrI94zYTO7i6zSHwmkMziQc4oHqLfM.ogg",
+      "bytes": 14568,
+      "transcript": "本当ですか？",
+      "translations": {
+        "jp": "本当ですか？",
+        "zh": "真的吗？",
+        "en": "Is that true?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_007",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Cabinet_Exit_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Cabinet_Exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/zL3xiwdDWYiU6hfCZvW3E082b1xv6aTz.ogg",
+      "bytes": 7043,
+      "transcript": "あ…",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊...",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_008",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Cabinet_In_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Cabinet_In_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/d7Kfni7tGaLPQTtQR1NYpqjdQUYKeSz3.ogg",
+      "bytes": 30825,
+      "transcript": "ここは、そういうことなのですね。",
+      "translations": {
+        "jp": "ここは、そういうことなのですね。",
+        "zh": "这个地方，原来是这样呢。",
+        "en": "So that is what this place is."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_009",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Cabinet_In_2.ogg",
+      "file": "jp/lobby/NP0035_Work_Cabinet_In_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/9NNUueZG73yn6furJhR8lPnPYF5jk8LK.ogg",
+      "bytes": 16160,
+      "transcript": "そういうことですね。",
+      "translations": {
+        "jp": "そういうことですね。",
+        "zh": "是这样呢。",
+        "en": "I see, so that is how it is."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_010",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Cabinet_Talk_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Cabinet_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/Vnqxdv6H0f0LCM7yh24fqCInFt6uZmcA.ogg",
+      "bytes": 25031,
+      "transcript": "うん…なるほど。",
+      "translations": {
+        "jp": "うん…なるほど。",
+        "zh": "嗯...原来如此。",
+        "en": "Hmm... I see."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_011",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Cabinet_Talk_2.ogg",
+      "file": "jp/lobby/NP0035_Work_Cabinet_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/pXtpObjFyniX1KrrRqgVZafwu5GdZ1px.ogg",
+      "bytes": 33810,
+      "transcript": "うん…そういう構造なんですね。",
+      "translations": {
+        "jp": "うん…そういう構造なんですね。",
+        "zh": "嗯...原来是这种构造呢。",
+        "en": "Hmm... So it has that kind of structure."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_012",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_In_1_1.ogg",
+      "file": "jp/lobby/NP0035_Work_In_1_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/5N3FWsbgvMFBoLzBNWOyVk7YWnCoWjUt.ogg",
+      "bytes": 15579,
+      "transcript": "接続確認。",
+      "translations": {
+        "jp": "接続確認。",
+        "zh": "确认连接。",
+        "en": "Connection confirmed."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_013",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_In_1_2.ogg",
+      "file": "jp/lobby/NP0035_Work_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/E3xl8xvgy2QoOyFLzwZjYzEyCVGLoog3.ogg",
+      "bytes": 17357,
+      "transcript": "お待ちしておりました。",
+      "translations": {
+        "jp": "お待ちしておりました。",
+        "zh": "等您很久了。",
+        "en": "I have been waiting for you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_014",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_In_2.ogg",
+      "file": "jp/lobby/NP0035_Work_In_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/ZANU2RsYDISiKSbFaxuOSclkyU3vbu9V.ogg",
+      "bytes": 21278,
+      "transcript": "お仕事を始める時間です。",
+      "translations": {
+        "jp": "お仕事を始める時間です。",
+        "zh": "是开始工作的时间了。",
+        "en": "It is time to begin work."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_015",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_In_3.ogg",
+      "file": "jp/lobby/NP0035_Work_In_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/xAZ8OrNumQJNreoloNhhxkO95Ije6hXS.ogg",
+      "bytes": 35873,
+      "transcript": "どの仕事を始めますか、先生。",
+      "translations": {
+        "jp": "どの仕事を始めますか、先生。",
+        "zh": "要开始哪个工作呢，老师。",
+        "en": "Which task shall we begin with, Sensei?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_016",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_In_4.ogg",
+      "file": "jp/lobby/NP0035_Work_In_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/J3D0Yg6MuUjZbIbKItyH2SPznEmPbNRj.ogg",
+      "bytes": 48693,
+      "transcript": "待機中、 解決しなければならない作業が多数存在しています。",
+      "translations": {
+        "jp": "待機中、 解決しなければならない作業が多数存在しています。",
+        "zh": "待机中，存在大量待解决事件。",
+        "en": "Standing by. There are numerous tasks that must be resolved."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_017",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaSitPeek_Exit_1.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaSitPeek_Exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/XZ4hN85DOIISaBRn2BkeNVcspJN2EngW.ogg",
+      "bytes": 6495,
+      "transcript": "あ…",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊...",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_018",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaSitPeek_In_1_2.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaSitPeek_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/TQHc5gmeFBACYUfIWDG9GhcoF6qJ6vPk.ogg",
+      "bytes": 9379,
+      "transcript": "うん…",
+      "translations": {
+        "jp": "うん…",
+        "zh": "嗯...",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_019",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaSitPeek_Talk_1.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaSitPeek_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/DlbVfWTifsz8QbUWxlYH0AOIJ8X2C1DV.ogg",
+      "bytes": 15347,
+      "transcript": "視線を感じます。",
+      "translations": {
+        "jp": "視線を感じます。",
+        "zh": "感受到了视线。",
+        "en": "I feel someone watching."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_020",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaSitPeek_Talk_2.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaSitPeek_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/G3LemAoVQ1qs67u2RfH4hMRvavxS3DcH.ogg",
+      "bytes": 13152,
+      "transcript": "困ります。",
+      "translations": {
+        "jp": "困ります。",
+        "zh": "困扰。",
+        "en": "Please refrain; it is troubling."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_021",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaWatchSky_Exit_1.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaWatchSky_Exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/UxbTO5lZ7f5Yb3eJyhVHrLmsh3Oxqpif.ogg",
+      "bytes": 6265,
+      "transcript": "あ…",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊...",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_022",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaWatchSky_In_1_2.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaWatchSky_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/sSoX1oceKfugJbqvqVeqxYBawtF27g5g.ogg",
+      "bytes": 27870,
+      "transcript": "あれのことですか？先輩。",
+      "translations": {
+        "jp": "あれのことですか？先輩。",
+        "zh": "是那个东西吗？前辈。",
+        "en": "Do you mean that one, Senpai?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_023",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_PlanaWatchSky_Talk_1_2.ogg",
+      "file": "jp/lobby/NP0035_Work_PlanaWatchSky_Talk_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/KtZhS2086z1h4uo7GmG9UeFLkjjyrnya.ogg",
+      "bytes": 8858,
+      "transcript": "うん…",
+      "translations": {
+        "jp": "うん…",
+        "zh": "嗯...",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_024",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Sit_Exit_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Sit_Exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/HxKAYuDnOjANpOXXNLHMFeRqaHT96tUp.ogg",
+      "bytes": 6532,
+      "transcript": "あ…",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊...",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_025",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Sit_In_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Sit_In_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/DCUiHT3P8dwTp3IWEUDMzSTXHxBLNRml.ogg",
+      "bytes": 9573,
+      "transcript": "うん…",
+      "translations": {
+        "jp": "うん…",
+        "zh": "嗯...",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_026",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Sit_In_2.ogg",
+      "file": "jp/lobby/NP0035_Work_Sit_In_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/IMK4pb4AfNIBwBAdUD8CGVjQCeLMSb9v.ogg",
+      "bytes": 12487,
+      "transcript": "うん…",
+      "translations": {
+        "jp": "うん…",
+        "zh": "嗯...",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_027",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Sit_Talk_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Sit_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/pMgwKkOj9OKBzQlCdCOfqXQZC7ygA2Mf.ogg",
+      "bytes": 4680,
+      "transcript": null,
+      "translations": {
+        "jp": null,
+        "zh": null,
+        "en": null
+      },
+      "translationSource": {
+        "jp": null,
+        "zh": null,
+        "en": null
+      },
+      "autoTranslated": false
+    },
+    {
+      "id": "plana_jp_lobby_028",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Talk_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/XAnSawM4QimTV2hfjpKvDQE9WEY74PoV.ogg",
+      "bytes": 34049,
+      "transcript": "ここで先生の様々な仕事を進行できます。",
+      "translations": {
+        "jp": "ここで先生の様々な仕事を進行できます。",
+        "zh": "老师可以在这里进行各种工作。",
+        "en": "You can carry out various tasks here, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_029",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Talk_2.ogg",
+      "file": "jp/lobby/NP0035_Work_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/Cr5jb3TqMwcXGzC98EHspmNPnnm1K2qS.ogg",
+      "bytes": 22593,
+      "transcript": "ご希望のお仕事を選んでください。",
+      "translations": {
+        "jp": "ご希望のお仕事を選んでください。",
+        "zh": "请您选择想要进行的工作。",
+        "en": "Please select the task you wish to undertake."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_030",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Talk_3.ogg",
+      "file": "jp/lobby/NP0035_Work_Talk_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/ZcJORJg0B9H6YW8AnSnh6ztcTrDSisvU.ogg",
+      "bytes": 71421,
+      "transcript": "解決していただかねばならないお仕事がたくさんあります。 では、お願いします。",
+      "translations": {
+        "jp": "解決していただかねばならないお仕事がたくさんあります。 では、お願いします。",
+        "zh": "有很多亟需解决的工作。那么，拜托您了。",
+        "en": "There are many tasks that need to be resolved. Very well, I am counting on you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_031",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Talk_4.ogg",
+      "file": "jp/lobby/NP0035_Work_Talk_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/xPnnpiXLJF4JJiJeOmK3YGZqY2p4cs6J.ogg",
+      "bytes": 63025,
+      "transcript": "混乱，理解できない行動です。 突かないでください，故障します。",
+      "translations": {
+        "jp": "混乱，理解できない行動です。 突かないでください，故障します。",
+        "zh": "混乱，无法理解的行为。请不要再戳我了，故障。",
+        "en": "Confusion. Incomprehensible behavior. Please do not poke me; I will malfunction."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_032",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Talk_5.ogg",
+      "file": "jp/lobby/NP0035_Work_Talk_5.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/Qsv4gq7JG3VkDbHWElj5ICauFAUBvlpm.ogg",
+      "bytes": 69454,
+      "transcript": "理解しました，先生は今，特にやるべきことはないですね，暇なんですね。",
+      "translations": {
+        "jp": "理解しました，先生は今，特にやるべきことはないですね，暇なんですね。",
+        "zh": "理解了，老师现在，没有特别想做的事情呢，很闲呢。",
+        "en": "Understood. You have nothing in particular to do right now, Sensei. You are free."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_033",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Umbrella_Exit_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Umbrella_Exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/IlIA5GulSsAER6LwGgMXJQ31XsRvnBkx.ogg",
+      "bytes": 6126,
+      "transcript": "あ…",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊...",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_034",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Umbrella_In_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Umbrella_In_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/kMpL3m3F3XUceTMveqZc4haSWWIfDYQb.ogg",
+      "bytes": 17342,
+      "transcript": "雨が降ったらこれで…",
+      "translations": {
+        "jp": "雨が降ったらこれで…",
+        "zh": "要是下雨了就用这个...",
+        "en": "If it rains, with this..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_035",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Umbrella_Talk_1.ogg",
+      "file": "jp/lobby/NP0035_Work_Umbrella_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/xzTt1jkWXzwzLWVZbCsevYAZ7Ath0vUM.ogg",
+      "bytes": 17664,
+      "transcript": "役に立つのでしょうか…",
+      "translations": {
+        "jp": "役に立つのでしょうか…",
+        "zh": "能给到帮助吗...",
+        "en": "Will this be of use...?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_036",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_Work_Umbrella_Talk_2.ogg",
+      "file": "jp/lobby/NP0035_Work_Umbrella_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/cq2h808UFngXwX0s2L3gHC8WN9oOxGx6.ogg",
+      "bytes": 25231,
+      "transcript": "私も…一緒に…",
+      "translations": {
+        "jp": "私も…一緒に…",
+        "zh": "我也...一起...",
+        "en": "I will... come along too..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_037",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_AronaSleepPeek_In_1_2",
+      "file": "jp/lobby/New_NP0035_Work_AronaSleepPeek_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/DwslxkzsykqQokpUW9BaqX3QWtAizgcy.ogg",
+      "bytes": 18601,
+      "transcript": "寝ているの でしょうか……。",
+      "translations": {
+        "jp": "寝ているの でしょうか……。",
+        "zh": "是在睡觉吗……？",
+        "en": "Could she be sleeping...?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_038",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_AronaSleepPeek_In_2_2",
+      "file": "jp/lobby/New_NP0035_Work_AronaSleepPeek_In_2_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/lgPFNCwSR4grgW9Zt2ffKaahDfYBxE1i.ogg",
+      "bytes": 23636,
+      "transcript": "やはり、 寝てますね……",
+      "translations": {
+        "jp": "やはり、 寝てますね……",
+        "zh": "果然，睡着了呢……",
+        "en": "Just as I thought, she is asleep..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_039",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_AronaSleepSit_In_1_2",
+      "file": "jp/lobby/New_NP0035_Work_AronaSleepSit_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/sH2EOBcmqsCbB7UeciyQe3h9ZgmSAGnT.ogg",
+      "bytes": 13245,
+      "transcript": "イチゴミルク……？",
+      "translations": {
+        "jp": "イチゴミルク……？",
+        "zh": "草莓牛奶……？",
+        "en": "Strawberry milk...?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_040",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_AronaSleepSit_In_2_2",
+      "file": "jp/lobby/New_NP0035_Work_AronaSleepSit_In_2_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/iSMNSJfI1m8er4GNp7RqYYlkJrjUSvhd.ogg",
+      "bytes": 24783,
+      "transcript": "先輩、そろそろ 起きないと……。",
+      "translations": {
+        "jp": "先輩、そろそろ 起きないと……。",
+        "zh": "前辈，差不多该起床了……。",
+        "en": "Senpai, you ought to wake up soon..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_041",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_AronaSleepSit_Talk_4_2",
+      "file": "jp/lobby/New_NP0035_Work_AronaSleepSit_Talk_4_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/yfMP0VMhWfYl5Sphu2wzkdEV7G0D8zmg.ogg",
+      "bytes": 13635,
+      "transcript": "本当ですか……？",
+      "translations": {
+        "jp": "本当ですか……？",
+        "zh": "真的吗……？",
+        "en": "Is that really true...?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_042",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Cabinet_In_1",
+      "file": "jp/lobby/New_NP0035_Work_Cabinet_In_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/O6Dd3vc8OAhjS5JmvwOszhBw1YIvoKOb.ogg",
+      "bytes": 29974,
+      "transcript": "ここは…… そういうことなのですね。",
+      "translations": {
+        "jp": "ここは…… そういうことなのですね。",
+        "zh": "这里……原来是这么一回事啊。",
+        "en": "This place... so that is what it is."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_043",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Cabinet_In_2",
+      "file": "jp/lobby/New_NP0035_Work_Cabinet_In_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/HOBCmEedZ54AxkdXHZ4v8OE3Lp5tFHaY.ogg",
+      "bytes": 18723,
+      "transcript": "……そういうことですね。",
+      "translations": {
+        "jp": "……そういうことですね。",
+        "zh": "……是这么回事呢。",
+        "en": "...So that is how it is."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_044",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Cabinet_Talk_1",
+      "file": "jp/lobby/New_NP0035_Work_Cabinet_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/WcmoGJZH8TaF5UzAt1pTtZkomVxPFXbX.ogg",
+      "bytes": 22947,
+      "transcript": "ふむ……なるほど。",
+      "translations": {
+        "jp": "ふむ……なるほど。",
+        "zh": "嗯……原来如此。",
+        "en": "Hmm... I see."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_045",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Cabinet_Talk_2",
+      "file": "jp/lobby/New_NP0035_Work_Cabinet_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/mfjsKONZQKuxOXZpBRTJan5MzxML08Es.ogg",
+      "bytes": 30901,
+      "transcript": "ふむ…… そういう構造なんですね。",
+      "translations": {
+        "jp": "ふむ…… そういう構造なんですね。",
+        "zh": "嗯……原来是这种构造呢。",
+        "en": "Hmm... So that is how it is structured."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_046",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_In_1_1",
+      "file": "jp/lobby/New_NP0035_Work_In_1_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/W4v1oIt7ZMeDEmPAbmmE21CnCw9YGyZZ.ogg",
+      "bytes": 14670,
+      "transcript": "接続確認。",
+      "translations": {
+        "jp": "接続確認。",
+        "zh": "确认连接。",
+        "en": "Connection confirmed."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_047",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_In_1_2",
+      "file": "jp/lobby/New_NP0035_Work_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/41gVUm7RMYWI2RYCc4g56ZDxDroqiOYv.ogg",
+      "bytes": 18348,
+      "transcript": "お待ちしておりました。",
+      "translations": {
+        "jp": "お待ちしておりました。",
+        "zh": "久候多时了。",
+        "en": "I have been waiting for you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_048",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_In_2",
+      "file": "jp/lobby/New_NP0035_Work_In_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/ncvllLsiBK3udiSSQusyqK17IEc5ms7N.ogg",
+      "bytes": 21223,
+      "transcript": "お仕事を始める時間です。",
+      "translations": {
+        "jp": "お仕事を始める時間です。",
+        "zh": "到开始工作的时间了。",
+        "en": "It is time to begin work."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_049",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_In_3",
+      "file": "jp/lobby/New_NP0035_Work_In_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/4CKz5hkgTQnmEVUTVxwOMmOpDgaoDD5X.ogg",
+      "bytes": 30041,
+      "transcript": "どのお仕事から始めますか。 先生？",
+      "translations": {
+        "jp": "どのお仕事から始めますか。 先生？",
+        "zh": "要从哪项工作开始呢，老师？",
+        "en": "Which task shall we start with, Sensei?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_050",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_In_4",
+      "file": "jp/lobby/New_NP0035_Work_In_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/YLHnkhtZztwUu9FAfIX9g4DoNDinEgYN.ogg",
+      "bytes": 47142,
+      "transcript": "待機中。 解決しなければならない作業が 多数存在しています。",
+      "translations": {
+        "jp": "待機中。 解決しなければならない作業が 多数存在しています。",
+        "zh": "待机中。存在大量必须解决的工作。",
+        "en": "Standing by. There are numerous tasks that must be resolved."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_051",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_PlanaSitPeek_Talk_1",
+      "file": "jp/lobby/New_NP0035_Work_PlanaSitPeek_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/y6QBStGb8IAxc2yBO5ydf0mLwpFBdAQj.ogg",
+      "bytes": 17303,
+      "transcript": "……視線を感じます。",
+      "translations": {
+        "jp": "……視線を感じます。",
+        "zh": "……感受到了视线。",
+        "en": "...I sense someone's gaze."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_052",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_PlanaSitPeek_Talk_2",
+      "file": "jp/lobby/New_NP0035_Work_PlanaSitPeek_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/79BjfEp8tPkBWCBjJJ5NjY9jQlGLXfcr.ogg",
+      "bytes": 14390,
+      "transcript": "……困ります。",
+      "translations": {
+        "jp": "……困ります。",
+        "zh": "……会困扰的。",
+        "en": "...That is troubling."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_053",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_PlanaWatchSky_In_1_2",
+      "file": "jp/lobby/New_NP0035_Work_PlanaWatchSky_In_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/zD7zZ1lEZBg1mrpKmwQ0kMTvCARm0eXd.ogg",
+      "bytes": 25068,
+      "transcript": "あれのことですか、先輩？",
+      "translations": {
+        "jp": "あれのことですか、先輩？",
+        "zh": "是指那个吗，前辈？",
+        "en": "Do you mean that over there, Senpai?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_054",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Talk_1",
+      "file": "jp/lobby/New_NP0035_Work_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/8XFHVK8yfDXyxCyiu22Ylmfr1ZLI90oU.ogg",
+      "bytes": 37668,
+      "transcript": "ここで先生の様々なお仕事を 進行できます。",
+      "translations": {
+        "jp": "ここで先生の様々なお仕事を 進行できます。",
+        "zh": "可以在这里进行老师的各种工作。",
+        "en": "You can carry out various tasks here, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_055",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Talk_2",
+      "file": "jp/lobby/New_NP0035_Work_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/JUZsbJqwGNuXMmfwITQsuQBfpCizHvKh.ogg",
+      "bytes": 24021,
+      "transcript": "ご希望のお仕事を選んでください。",
+      "translations": {
+        "jp": "ご希望のお仕事を選んでください。",
+        "zh": "请选择希望进行的工作。",
+        "en": "Please select your desired task."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_056",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Talk_3",
+      "file": "jp/lobby/New_NP0035_Work_Talk_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/V1cdka1z4ZOMTLKVUmyK8a05g6lmAbAH.ogg",
+      "bytes": 52562,
+      "transcript": "解決していただかねばならない お仕事がたくさんあります。 では、お願いします。",
+      "translations": {
+        "jp": "解決していただかねばならない お仕事がたくさんあります。 では、お願いします。",
+        "zh": "有很多亟需您解决的工作。那么，拜托了。",
+        "en": "There are many tasks that require your attention. Now then, please go ahead."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_057",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Talk_4",
+      "file": "jp/lobby/New_NP0035_Work_Talk_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/ZWhBbtb7vubDNL23LkYCuaU64ff3Pvam.ogg",
+      "bytes": 57339,
+      "transcript": "混乱。理解できない行動です。 つつかないでください。故障します。",
+      "translations": {
+        "jp": "混乱。理解できない行動です。 つつかないでください。故障します。",
+        "zh": "混乱。无法理解的行为。请不要戳我，会故障的。",
+        "en": "Confusion. Incomprehensible behavior. Please do not poke me. I will malfunction."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_058",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Talk_5",
+      "file": "jp/lobby/New_NP0035_Work_Talk_5.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/6GZGUnrP3kWdRH3yceHLvYbnPIGX8Toz.ogg",
+      "bytes": 62092,
+      "transcript": "理解しました。 先生は今、 特にやるべきことがないのですね。 暇なのですね。",
+      "translations": {
+        "jp": "理解しました。 先生は今、 特にやるべきことがないのですね。 暇なのですね。",
+        "zh": "理解了。老师现在没有特别要做的事情呢。很闲呢。",
+        "en": "Understood. You have nothing in particular to do right now, Sensei. You have free time."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_059",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Umbrella_In_1",
+      "file": "jp/lobby/New_NP0035_Work_Umbrella_In_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/hz49Nl8zLRtmvPZbQykfVrygRtxl0HHN.ogg",
+      "bytes": 17211,
+      "transcript": "雨が降ったらこれで……",
+      "translations": {
+        "jp": "雨が降ったらこれで……",
+        "zh": "如果下雨的话就用这个……",
+        "en": "If it rains, with this..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_060",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Umbrella_Talk_1",
+      "file": "jp/lobby/New_NP0035_Work_Umbrella_Talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/0P5aUqzLzMjZrTTezuSJEITHktm7LPDk.ogg",
+      "bytes": 21014,
+      "transcript": "役に立つのでしょうか……？",
+      "translations": {
+        "jp": "役に立つのでしょうか……？",
+        "zh": "能派上用场吗……？",
+        "en": "I wonder if this will be useful...?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_061",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "New_NP0035_Work_Umbrella_Talk_2",
+      "file": "jp/lobby/New_NP0035_Work_Umbrella_Talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/G4rrvCz1f8VgAauhYldIdguY6M0o3Qqc.ogg",
+      "bytes": 22386,
+      "transcript": "私も……一緒に……",
+      "translations": {
+        "jp": "私も……一緒に……",
+        "zh": "我也……一起……",
+        "en": "Me... too... together..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_062",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Enter_1_1",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Enter_1_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/SfTMngAVnL0ZdqX5s14JAw80i4RzGbyD.ogg",
+      "bytes": 13432,
+      "transcript": "认证完了。",
+      "translations": {
+        "jp": "认证完了。",
+        "zh": "认证结束。",
+        "en": "Authentication complete."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_063",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Enter_1_2",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Enter_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/hRwRXmVANoxC15JZ4AyzA4yMfdgz9XD2.ogg",
+      "bytes": 9605,
+      "transcript": "ようこそ。",
+      "translations": {
+        "jp": "ようこそ。",
+        "zh": "欢迎。",
+        "en": "Welcome."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_064",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Enter_2",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Enter_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/ELv77YWUOCN0Uo2llkILeQKZ9lndapTJ.ogg",
+      "bytes": 39082,
+      "transcript": "先生の接続プロセスを确认。よろしくお願いします。",
+      "translations": {
+        "jp": "先生の接続プロセスを确认。よろしくお願いします。",
+        "zh": "确认到老师接入。请多指教。",
+        "en": "Sensei's connection process confirmed. Pleased to assist you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_065",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Idle_1",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Idle_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/0hXCpfzBjBUc021g9jPKZBMIB9n5d7q9.ogg",
+      "bytes": 43023,
+      "transcript": "シッテムの箱、制约解除、プロセス「ペレツ·ウザ」限定稼働中。",
+      "translations": {
+        "jp": "シッテムの箱、制约解除、プロセス「ペレツ·ウザ」限定稼働中。",
+        "zh": "什亭之匣，限制解除。进程「毗列斯·乌撒」限额运行中。",
+        "en": "Shittim Chest restrictions lifted. Process \"Perez-Uzzah\" operating within limits."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_066",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Idle_2",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Idle_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/K02wvFowjwji2SvyQgfnc51YmsVE2VE3.ogg",
+      "bytes": 22573,
+      "transcript": "待機中、先生、ご命令を。",
+      "translations": {
+        "jp": "待機中、先生、ご命令を。",
+        "zh": "待机中，老师，请下指令。",
+        "en": "Standing by, Sensei. Awaiting your orders."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_067",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Idle_3",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Idle_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/4oWy0K44Rc1WJ016fgRiFbRw9K1lEQ7m.ogg",
+      "bytes": 34281,
+      "transcript": "今の私は无敌です、普段の二倍は强いです。",
+      "translations": {
+        "jp": "今の私は无敌です、普段の二倍は强いです。",
+        "zh": "现在的我是无敌的。比平时要强一倍。",
+        "en": "Right now, I am invincible. Twice as strong as usual."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_068",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "NP0035_MultiFloorRaid_Idle_4",
+      "file": "jp/lobby/NP0035_MultiFloorRaid_Idle_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/C0WCkm3bmARQ3Jq0P2E95ti6hDTQBZbC.ogg",
+      "bytes": 38194,
+      "transcript": "アロナ先輩と力を合わせて、先生をサポートします。",
+      "translations": {
+        "jp": "アロナ先輩と力を合わせて、先生をサポートします。",
+        "zh": "我会和阿罗娜前辈齐心协力，为老师提供支援的。",
+        "en": "I will combine my strength with Arona Senpai to support you, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_069",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_watchpot_exit_1",
+      "file": "jp/lobby/np0035_work_watchpot_exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_work_watchpot_exit_1.ogg",
+      "bytes": 6358,
+      "transcript": "あ。",
+      "translations": {
+        "jp": "あ。",
+        "zh": "啊。",
+        "en": "Ah."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_lobby_070",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_watchpot_talk_1",
+      "file": "jp/lobby/np0035_work_watchpot_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_work_watchpot_talk_1.ogg",
+      "bytes": 24133,
+      "transcript": "……もう少し、見守りましょう。",
+      "translations": {
+        "jp": "……もう少し、見守りましょう。",
+        "zh": "……再多照顾一下吧。",
+        "en": "...Let us watch over it a little longer."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_001",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "NP0035_R53_2_Battle_in_1_1.ogg",
+      "file": "jp/battle/NP0035_R53_2_Battle_in_1_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/kVMxnA9g1AQuT7nbRvNOBmQVMej4hZsc.ogg",
+      "bytes": 58934,
+      "transcript": "目標を識別、シッテムの箱を確認。 対応レベルを最大に設定します。",
+      "translations": {
+        "jp": "目標を識別、シッテムの箱を確認。 対応レベルを最大に設定します。",
+        "zh": "目标已识别，什亭之匣确认。将应对等级设置为最高。",
+        "en": "Target identified. Shittim Chest confirmed. Setting response level to maximum."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_002",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "NP0035_R53_2_Battle_in_2_1.ogg",
+      "file": "jp/battle/NP0035_R53_2_Battle_in_2_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/1qHzcAdOSHeD0bldZwNybIf5zSX3dG9p.ogg",
+      "bytes": 43709,
+      "transcript": "目標を識別、 メインオペレータシステム、A.R.O.N.Aを確認。",
+      "translations": {
+        "jp": "目標を識別、 メインオペレータシステム、A.R.O.N.Aを確認。",
+        "zh": "目标已识别，主操作系统，A.R.O.N.A已确认。",
+        "en": "Target identified. Main operating system, A.R.O.N.A., confirmed."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_003",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "NP0035_R53_2_Battle_Phase2_1.ogg",
+      "file": "jp/battle/NP0035_R53_2_Battle_Phase2_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/IFMsjVdBsTOXC5t7me3FC99N3w3oFyA1.ogg",
+      "bytes": 33306,
+      "transcript": "戦況を確認、対応タイプを変更。",
+      "translations": {
+        "jp": "戦況を確認、対応タイプを変更。",
+        "zh": "已确认战况，更改应对策略。",
+        "en": "Battle situation confirmed. Changing response type."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_004",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "NP0035_R53_MainScenario_Battle_2.ogg",
+      "file": "jp/battle/NP0035_R53_MainScenario_Battle_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/Gv8EQ9qE4C6bcpHkZJo87vhcADb7XUq4.ogg",
+      "bytes": 53624,
+      "transcript": "目標の識別を完了、最終局面、緊急対応が必要。",
+      "translations": {
+        "jp": "目標の識別を完了、最終局面、緊急対応が必要。",
+        "zh": "目标识别结束，最终局面，必须进行紧急应对。",
+        "en": "Target identification complete. Final phase; emergency response required."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_005",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "NP0035_R53_MainScenario_Battle_7.ogg",
+      "file": "jp/battle/NP0035_R53_MainScenario_Battle_7.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/sqHHFH3zfkF1CS6cSLzcBrbwYIp0YGaN.ogg",
+      "bytes": 29849,
+      "transcript": "ウトナピシュティムよりエネルギを探知、回避を！",
+      "translations": {
+        "jp": "ウトナピシュティムよりエネルギを探知、回避を！",
+        "zh": "探知到来自乌塔那匹兹姆的能量，回避！",
+        "en": "Energy detected from Utnapishtim. Take evasive action!"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_006",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r89_battle_in_2",
+      "file": "jp/battle/np0035_r89_battle_in_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_r89_battle_in_2.ogg",
+      "bytes": 31272,
+      "transcript": "補足。ゲームで例えると、 バフ効果です。",
+      "translations": {
+        "jp": "補足。ゲームで例えると、 バフ効果です。",
+        "zh": "补充。用游戏来比喻的话，就是增益效果。",
+        "en": "Supplement. To put it in game terms, it is a buff effect."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_007",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r89_battle_in_6",
+      "file": "jp/battle/np0035_r89_battle_in_6.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_r89_battle_in_6.ogg",
+      "bytes": 40171,
+      "transcript": "肯定。ですから、私たちはすべてを記憶していきましょう。",
+      "translations": {
+        "jp": "肯定。ですから、私たちはすべてを記憶していきましょう。",
+        "zh": "肯定。因此，让我们将这一切全部铭记吧。",
+        "en": "Affirmative. Therefore, let us remember everything."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_battle_008",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r89_battle_in_7",
+      "file": "jp/battle/np0035_r89_battle_in_7.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_r89_battle_in_7.ogg",
+      "bytes": 55297,
+      "transcript": "永遠にすら感じられた対立も、 いつか、こうして克服できるのかもしれないのですから。",
+      "translations": {
+        "jp": "永遠にすら感じられた対立も、 いつか、こうして克服できるのかもしれないのですから。",
+        "zh": "因为即便是曾令人觉得仿佛永恒的对立，说不定总有一天，也能像这样克服。",
+        "en": "Because even a conflict that felt eternal may someday be overcome like this."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_001",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260001_01",
+      "file": "jp/other/Tutorial_260001_01.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/9G2PboFAJZK5hhITWcu9oJYAhPTtQZoF.ogg",
+      "bytes": 30521,
+      "transcript": "これより、制约解除决戦に参加できます。",
+      "translations": {
+        "jp": "これより、制约解除决戦に参加できます。",
+        "zh": "从现在起，可以参加制约解除决战了。",
+        "en": "From now on, you can participate in Final Restriction Release."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_002",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260001_02",
+      "file": "jp/other/Tutorial_260001_02.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/sw9ByBPqBpBUTTKq0lJGplHleY8uLgnI.ogg",
+      "bytes": 45562,
+      "transcript": "制约解除决戦は、段階によって强くなるボスと戦う任务です。",
+      "translations": {
+        "jp": "制约解除决戦は、段階によって强くなるボスと戦う任务です。",
+        "zh": "制约解除决战是挑战随阶段逐渐变强的Boss的任务。",
+        "en": "Final Restriction Release is a mission where you battle a Boss that grows stronger with each stage."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_003",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260001_03",
+      "file": "jp/other/Tutorial_260001_03.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/0WzqPmpbcWfoQcSr11ojURQ7Ad6JhSDC.ogg",
+      "bytes": 38658,
+      "transcript": "ボスを退治することで段階報酬を获得することができます。",
+      "translations": {
+        "jp": "ボスを退治することで段階報酬を获得することができます。",
+        "zh": "制伏Boss可以获得阶段报酬。",
+        "en": "By defeating the Boss, you can obtain stage rewards."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_004",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260002_01",
+      "file": "jp/other/Tutorial_260002_01.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/rIuVGin1qype9jy7YlkR7wxuZ6yCXGPJ.ogg",
+      "bytes": 31195,
+      "transcript": "それでは、戦闘について案内しますね。",
+      "translations": {
+        "jp": "それでは、戦闘について案内しますね。",
+        "zh": "那么，来介绍战斗吧。",
+        "en": "Now then, let me guide you through the battle."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_005",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260002_02",
+      "file": "jp/other/Tutorial_260002_02.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/iFYj5gR3iWBakowDWjLHae72J4TNHX08.ogg",
+      "bytes": 22531,
+      "transcript": "まずは入场ボタンを押してください。",
+      "translations": {
+        "jp": "まずは入场ボタンを押してください。",
+        "zh": "首先请按下入场按钮。",
+        "en": "First, please press the Enter button."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_006",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260003_01",
+      "file": "jp/other/Tutorial_260003_01.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/BtxtErgx8Nr8acjh3NKOlwz5rFq0Q1n6.ogg",
+      "bytes": 45096,
+      "transcript": "ここでは戦闘を行うボスの段阶を确认し、选ぶことができます。",
+      "translations": {
+        "jp": "ここでは戦闘を行うボスの段阶を确认し、选ぶことができます。",
+        "zh": "在这里可以进行对战Boss阶段的确认及选择等操作。",
+        "en": "Here, you can check and select the stage of the Boss you will battle."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_007",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260004_01",
+      "file": "jp/other/Tutorial_260004_01.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/26aLwlMSVmG2rSFnKSoyW3OfCH7fVUB6.ogg",
+      "bytes": 34692,
+      "transcript": "段階が上がるほど、强力なボスが登场します。",
+      "translations": {
+        "jp": "段階が上がるほど、强力なボスが登场します。",
+        "zh": "随着阶段的提升，会出现更加强大的Boss。",
+        "en": "The higher the stage, the more powerful the Boss that appears."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_008",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260004_02",
+      "file": "jp/other/Tutorial_260004_02.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/ywY9jxGvUHaEkB1eOW2SB8HqdGi6UD9T.ogg",
+      "bytes": 38349,
+      "transcript": "こちらでボスの情报を事前に确认し、准备をしましょう。",
+      "translations": {
+        "jp": "こちらでボスの情报を事前に确认し、准备をしましょう。",
+        "zh": "在这里事先确认Boss的情报，进行准备吧。",
+        "en": "Let us check the Boss's intel here beforehand and prepare."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_009",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260005_01",
+      "file": "jp/other/Tutorial_260005_01.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/R8gcjtuUU14Z6merTJiGsiYhyARrCnoE.ogg",
+      "bytes": 37959,
+      "transcript": "戦闘はシーズンオープン中のみ、入场できます。",
+      "translations": {
+        "jp": "戦闘はシーズンオープン中のみ、入场できます。",
+        "zh": "战斗仅在开放期间内可以入场。",
+        "en": "Battles can only be entered while the season is open."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_010",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260006_01",
+      "file": "jp/other/Tutorial_260006_01.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/k1LiAjBtNR9v5QQH6ol0N9w4ajItCezQ.ogg",
+      "bytes": 54766,
+      "transcript": "决まった期間内に最上段階まで挑戦することは、简単ではないと思いますが。",
+      "translations": {
+        "jp": "决まった期間内に最上段階まで挑戦することは、简単ではないと思いますが。",
+        "zh": "在开放期间内挑战到最高阶段，我认为并不是一件容易的事情。",
+        "en": "Challenging up to the highest stage within the set period will not be easy, I believe."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_011",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "Tutorial_260006_02",
+      "file": "jp/other/Tutorial_260006_02.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%E6%99%AE%E6%8B%89%E5%A8%9C/Wgjk1PIn9luuM0iOVMKB6pNo7Us8Jix1.ogg",
+      "bytes": 34721,
+      "transcript": "アロナ先輩と一绪に、先生をサポートします。",
+      "translations": {
+        "jp": "アロナ先輩と一绪に、先生をサポートします。",
+        "zh": "我会和阿罗娜前辈一起，为老师提供支援的。",
+        "en": "Together with Arona Senpai, I will support you, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_012",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_bossoperator_1",
+      "file": "jp/other/np0035_bossoperator_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_bossoperator_1.ogg",
+      "bytes": 45618,
+      "transcript": "伝言。サポートドローンを使用し、脱出してほしいとのことです。",
+      "translations": {
+        "jp": "伝言。サポートドローンを使用し、脱出してほしいとのことです。",
+        "zh": "转达。对方希望您使用支援无人机撤离。",
+        "en": "Message relayed. They request that you use the support drone to evacuate."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_013",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_bossoperator_2",
+      "file": "jp/other/np0035_bossoperator_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_bossoperator_2.ogg",
+      "bytes": 46287,
+      "transcript": "確認。適切なエリアを生成し、攻撃に対応してください。",
+      "translations": {
+        "jp": "確認。適切なエリアを生成し、攻撃に対応してください。",
+        "zh": "确认。请生成合适的区域，应对攻击。",
+        "en": "Confirmed. Please generate an appropriate area and respond to the attack."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_014",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_bossoperator_3",
+      "file": "jp/other/np0035_bossoperator_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_bossoperator_3.ogg",
+      "bytes": 41568,
+      "transcript": "肯定。灯火を攻撃する際は注意してください。",
+      "translations": {
+        "jp": "肯定。灯火を攻撃する際は注意してください。",
+        "zh": "肯定。攻击灯火时请注意。",
+        "en": "Affirmative. Please be careful when attacking the lanterns."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_015",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_001",
+      "file": "jp/other/main_104000_001.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_001.ogg",
+      "bytes": 19039,
+      "transcript": "――方法は、あります。",
+      "translations": {
+        "jp": "――方法は、あります。",
+        "zh": "——办法，是有的。",
+        "en": "—There is a way."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_016",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_002",
+      "file": "jp/other/main_104000_002.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_002.ogg",
+      "bytes": 41916,
+      "transcript": "今からあなたと私の力をあわせ、奇跡を起こします。",
+      "translations": {
+        "jp": "今からあなたと私の力をあわせ、奇跡を起こします。",
+        "zh": "现在开始将你与我的力量合二为一，创造奇迹。",
+        "en": "From now, I will combine your power and mine to create a miracle."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_017",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_004",
+      "file": "jp/other/main_104000_004.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_004.ogg",
+      "bytes": 44311,
+      "transcript": "そうすれば、先生を無事地上に送り届けることができるでしょう。",
+      "translations": {
+        "jp": "そうすれば、先生を無事地上に送り届けることができるでしょう。",
+        "zh": "那样一来，应该就能平安将老师送回地面了。",
+        "en": "If we do that, we should be able to deliver Sensei safely back to the surface."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_018",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_005",
+      "file": "jp/other/main_104000_005.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_005.ogg",
+      "bytes": 14167,
+      "transcript": "アロナ、手を。",
+      "translations": {
+        "jp": "アロナ、手を。",
+        "zh": "阿罗娜，手给我。",
+        "en": "Arona, take my hand."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_019",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_007",
+      "file": "jp/other/main_104000_007.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_007.ogg",
+      "bytes": 32949,
+      "transcript": "はい。……私を信じてくれますか？",
+      "translations": {
+        "jp": "はい。……私を信じてくれますか？",
+        "zh": "是的。……你愿意相信我吗？",
+        "en": "Yes. ...Will you trust me?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_020",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_009",
+      "file": "jp/other/main_104000_009.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_009.ogg",
+      "bytes": 14241,
+      "transcript": "……ありがとうございます。",
+      "translations": {
+        "jp": "……ありがとうございます。",
+        "zh": "……谢谢你。",
+        "en": "...Thank you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_021",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "main_104000_010",
+      "file": "jp/other/main_104000_010.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/main_104000_010.ogg",
+      "bytes": 48036,
+      "transcript": "はじめましょう。 あなたと私……私たちの、奇跡を。",
+      "translations": {
+        "jp": "はじめましょう。 あなたと私……私たちの、奇跡を。",
+        "zh": "开始吧。你与我……属于我们的，奇迹。",
+        "en": "Let us begin. You and I... our miracle."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "supplemented",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_022",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_academy_in_1",
+      "file": "jp/other/np0035_academy_in_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_academy_in_1.ogg",
+      "bytes": 38369,
+      "transcript": "おかえりなさい、先生。お仕事を選んでください。",
+      "translations": {
+        "jp": "おかえりなさい、先生。お仕事を選んでください。",
+        "zh": "欢迎回来，老师。请选择要进行的工作。",
+        "en": "Welcome back, Sensei. Please choose a task."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_023",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_academy_in_2",
+      "file": "jp/other/np0035_academy_in_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_academy_in_2.ogg",
+      "bytes": 34288,
+      "transcript": "ここで先生のスケジュールを決めることができます。",
+      "translations": {
+        "jp": "ここで先生のスケジュールを決めることができます。",
+        "zh": "老师的课程表可以在这里进行管理。",
+        "en": "You can set your schedule here, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_024",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_academy_talk_1",
+      "file": "jp/other/np0035_academy_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_academy_talk_1.ogg",
+      "bytes": 24502,
+      "transcript": "今日はどのお仕事から始めますか？",
+      "translations": {
+        "jp": "今日はどのお仕事から始めますか？",
+        "zh": "今天要从哪个工作开始？",
+        "en": "Which task shall we begin with today?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_025",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_academy_talk_2",
+      "file": "jp/other/np0035_academy_talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_academy_talk_2.ogg",
+      "bytes": 42220,
+      "transcript": "生徒さんたちがお待ちです。私は先生をサポートします。",
+      "translations": {
+        "jp": "生徒さんたちがお待ちです。私は先生をサポートします。",
+        "zh": "学生们在等着您。我来为老师提供帮助。",
+        "en": "The students are waiting for you. I will support you, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_026",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_academy_talk_3",
+      "file": "jp/other/np0035_academy_talk_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_academy_talk_3.ogg",
+      "bytes": 36192,
+      "transcript": "先生は……いつも通りですね。安心しました。",
+      "translations": {
+        "jp": "先生は……いつも通りですね。安心しました。",
+        "zh": "老师……和往常一样呢。安心了。",
+        "en": "You are... just as usual, Sensei. I am relieved."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_jp_other_027",
+      "character": "plana",
+      "server": "jp",
+      "serverLabel": "日服语音",
+      "langDir": "jp",
+      "category": "other",
+      "categoryLabel": "其他",
+      "title": "np0035_academy_talk_4",
+      "file": "jp/other/np0035_academy_talk_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/jp/np0035_academy_talk_4.ogg",
+      "bytes": 32988,
+      "transcript": "待機中。自由にスケジュールを選んでください。",
+      "translations": {
+        "jp": "待機中。自由にスケジュールを選んでください。",
+        "zh": "正在待机。请自由选择课程表。",
+        "en": "Standing by. Please choose your schedule freely."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_001",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_default_tts",
+      "file": "zh/lobby/np0035_default_tts.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_default_tts.ogg",
+      "bytes": 13825,
+      "transcript": "老师。",
+      "translations": {
+        "jp": "先生。",
+        "zh": "老师。",
+        "en": "Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_002",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_aronasleeppeek_in_1_2",
+      "file": "zh/lobby/np0035_work_aronasleeppeek_in_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_aronasleeppeek_in_1_2.ogg",
+      "bytes": 17169,
+      "transcript": "在睡觉吗……",
+      "translations": {
+        "jp": "寝ているのでしょうか？",
+        "zh": "在睡觉吗……",
+        "en": "Is she sleeping?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_003",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_aronasleeppeek_in_2_2",
+      "file": "zh/lobby/np0035_work_aronasleeppeek_in_2_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_aronasleeppeek_in_2_2.ogg",
+      "bytes": 24025,
+      "transcript": "果然在睡觉……",
+      "translations": {
+        "jp": "やはり、寝てますね。",
+        "zh": "果然在睡觉……",
+        "en": "Indeed, she is asleep."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_004",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_aronasleepsit_in_1_2",
+      "file": "zh/lobby/np0035_work_aronasleepsit_in_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_aronasleepsit_in_1_2.ogg",
+      "bytes": 21776,
+      "transcript": "草莓牛奶……？",
+      "translations": {
+        "jp": "イチゴミルク？",
+        "zh": "草莓牛奶……？",
+        "en": "Strawberry milk?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_005",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_aronasleepsit_in_2_2",
+      "file": "zh/lobby/np0035_work_aronasleepsit_in_2_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_aronasleepsit_in_2_2.ogg",
+      "bytes": 31261,
+      "transcript": "前辈，好像该起床了……",
+      "translations": {
+        "jp": "先輩、そろそろ起きないと。",
+        "zh": "前辈，好像该起床了……",
+        "en": "Senpai, you need to wake up soon."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_006",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_aronasleepsit_talk_4_2",
+      "file": "zh/lobby/np0035_work_aronasleepsit_talk_4_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_aronasleepsit_talk_4_2.ogg",
+      "bytes": 15591,
+      "transcript": "真的吗……？",
+      "translations": {
+        "jp": "本当ですか？",
+        "zh": "真的吗……？",
+        "en": "Is that true?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_007",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_cabinet_exit_1",
+      "file": "zh/lobby/np0035_work_cabinet_exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_cabinet_exit_1.ogg",
+      "bytes": 7786,
+      "transcript": "……啊。",
+      "translations": {
+        "jp": "あ…",
+        "zh": "……啊。",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_008",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_cabinet_in_1",
+      "file": "zh/lobby/np0035_work_cabinet_in_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_cabinet_in_1.ogg",
+      "bytes": 28754,
+      "transcript": "这个地方……是这样吗？",
+      "translations": {
+        "jp": "ここは、そういうことなのですね。",
+        "zh": "这个地方……是这样吗？",
+        "en": "So that is what this place is."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_009",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_cabinet_in_2",
+      "file": "zh/lobby/np0035_work_cabinet_in_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_cabinet_in_2.ogg",
+      "bytes": 19044,
+      "transcript": "……是这样啊。",
+      "translations": {
+        "jp": "そういうことですね。",
+        "zh": "……是这样啊。",
+        "en": "I see, so that is how it is."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_010",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_cabinet_talk_1",
+      "file": "zh/lobby/np0035_work_cabinet_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_cabinet_talk_1.ogg",
+      "bytes": 28937,
+      "transcript": "嗯……果然如此。",
+      "translations": {
+        "jp": "うん…なるほど。",
+        "zh": "嗯……果然如此。",
+        "en": "Hmm... I see."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_011",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_cabinet_talk_2",
+      "file": "zh/lobby/np0035_work_cabinet_talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_cabinet_talk_2.ogg",
+      "bytes": 34643,
+      "transcript": "呃……是这样的结构啊。",
+      "translations": {
+        "jp": "うん…そういう構造なんですね。",
+        "zh": "呃……是这样的结构啊。",
+        "en": "Hmm... So it has that kind of structure."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_012",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_in_1_1",
+      "file": "zh/lobby/np0035_work_in_1_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_in_1_1.ogg",
+      "bytes": 16680,
+      "transcript": "确认连接。",
+      "translations": {
+        "jp": "接続確認。",
+        "zh": "确认连接。",
+        "en": "Connection confirmed."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_013",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_in_1_2",
+      "file": "zh/lobby/np0035_work_in_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_in_1_2.ogg",
+      "bytes": 18346,
+      "transcript": "等您很久了。",
+      "translations": {
+        "jp": "お待ちしておりました。",
+        "zh": "等您很久了。",
+        "en": "I have been waiting for you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_014",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_in_2",
+      "file": "zh/lobby/np0035_work_in_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_in_2.ogg",
+      "bytes": 16764,
+      "transcript": "该工作了。",
+      "translations": {
+        "jp": "お仕事を始める時間です。",
+        "zh": "该工作了。",
+        "en": "It is time to begin work."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_015",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_in_3",
+      "file": "zh/lobby/np0035_work_in_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_in_3.ogg",
+      "bytes": 34035,
+      "transcript": "您要做哪些工作呢， 老师？",
+      "translations": {
+        "jp": "どの仕事を始めますか、先生。",
+        "zh": "您要做哪些工作呢， 老师？",
+        "en": "Which task shall we begin with, Sensei?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_016",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_in_4",
+      "file": "zh/lobby/np0035_work_in_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_in_4.ogg",
+      "bytes": 46508,
+      "transcript": "正在待命。 需要解决的任务还有很多。",
+      "translations": {
+        "jp": "待機中、 解決しなければならない作業が多数存在しています。",
+        "zh": "正在待命。 需要解决的任务还有很多。",
+        "en": "Standing by. There are numerous tasks that must be resolved."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_017",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planasitpeek_exit_1",
+      "file": "zh/lobby/np0035_work_planasitpeek_exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planasitpeek_exit_1.ogg",
+      "bytes": 7500,
+      "transcript": "啊。",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊。",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_018",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planasitpeek_in_1_2",
+      "file": "zh/lobby/np0035_work_planasitpeek_in_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planasitpeek_in_1_2.ogg",
+      "bytes": 16818,
+      "transcript": "唔……",
+      "translations": {
+        "jp": "うん…",
+        "zh": "唔……",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_019",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planasitpeek_talk_1",
+      "file": "zh/lobby/np0035_work_planasitpeek_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planasitpeek_talk_1.ogg",
+      "bytes": 30599,
+      "transcript": "……我感觉到有人在注视我。",
+      "translations": {
+        "jp": "視線を感じます。",
+        "zh": "……我感觉到有人在注视我。",
+        "en": "I feel someone watching."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_020",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planasitpeek_talk_2",
+      "file": "zh/lobby/np0035_work_planasitpeek_talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planasitpeek_talk_2.ogg",
+      "bytes": 16355,
+      "transcript": "……有点为难。",
+      "translations": {
+        "jp": "困ります。",
+        "zh": "……有点为难。",
+        "en": "Please refrain; it is troubling."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_021",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planawatchsky_exit_1",
+      "file": "zh/lobby/np0035_work_planawatchsky_exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planawatchsky_exit_1.ogg",
+      "bytes": 7639,
+      "transcript": "……啊。",
+      "translations": {
+        "jp": "あ…",
+        "zh": "……啊。",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_022",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planawatchsky_in_1_2",
+      "file": "zh/lobby/np0035_work_planawatchsky_in_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planawatchsky_in_1_2.ogg",
+      "bytes": 25684,
+      "transcript": "是说那个吗，前辈？",
+      "translations": {
+        "jp": "あれのことですか？先輩。",
+        "zh": "是说那个吗，前辈？",
+        "en": "Do you mean that one, Senpai?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_023",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_planawatchsky_talk_1_2",
+      "file": "zh/lobby/np0035_work_planawatchsky_talk_1_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_planawatchsky_talk_1_2.ogg",
+      "bytes": 13698,
+      "transcript": "嗯……",
+      "translations": {
+        "jp": "うん…",
+        "zh": "嗯……",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_024",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_sit_exit_1",
+      "file": "zh/lobby/np0035_work_sit_exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_sit_exit_1.ogg",
+      "bytes": 8216,
+      "transcript": "啊……！",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊……！",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_025",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_sit_in_1",
+      "file": "zh/lobby/np0035_work_sit_in_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_sit_in_1.ogg",
+      "bytes": 14845,
+      "transcript": "嗯……",
+      "translations": {
+        "jp": "うん…",
+        "zh": "嗯……",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_026",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_sit_in_2",
+      "file": "zh/lobby/np0035_work_sit_in_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_sit_in_2.ogg",
+      "bytes": 16917,
+      "transcript": "唔……",
+      "translations": {
+        "jp": "うん…",
+        "zh": "唔……",
+        "en": "Hmm..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_027",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_sit_talk_1",
+      "file": "zh/lobby/np0035_work_sit_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_sit_talk_1.ogg",
+      "bytes": 5522,
+      "transcript": "……",
+      "translations": {
+        "jp": "……",
+        "zh": "……",
+        "en": "..."
+      },
+      "translationSource": {
+        "jp": "supplemented",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_028",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_talk_1",
+      "file": "zh/lobby/np0035_work_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_talk_1.ogg",
+      "bytes": 45522,
+      "transcript": "老师可以在这里 处理各种各样的工作。",
+      "translations": {
+        "jp": "ここで先生の様々な仕事を進行できます。",
+        "zh": "老师可以在这里 处理各种各样的工作。",
+        "en": "You can carry out various tasks here, Sensei."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_029",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_talk_2",
+      "file": "zh/lobby/np0035_work_talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_talk_2.ogg",
+      "bytes": 33964,
+      "transcript": "请选择您需要执行的工作。",
+      "translations": {
+        "jp": "ご希望のお仕事を選んでください。",
+        "zh": "请选择您需要执行的工作。",
+        "en": "Please select the task you wish to undertake."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_030",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_talk_3",
+      "file": "zh/lobby/np0035_work_talk_3.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_talk_3.ogg",
+      "bytes": 46178,
+      "transcript": "这些是需要解决的工作。 那就拜托您了。",
+      "translations": {
+        "jp": "解決していただかねばならないお仕事がたくさんあります。 では、お願いします。",
+        "zh": "这些是需要解决的工作。 那就拜托您了。",
+        "en": "There are many tasks that need to be resolved. Very well, I am counting on you."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_031",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_talk_4",
+      "file": "zh/lobby/np0035_work_talk_4.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_talk_4.ogg",
+      "bytes": 64004,
+      "transcript": "这些是需要解决的工作。 那就拜托您了。",
+      "translations": {
+        "jp": "混乱，理解できない行動です。 突かないでください，故障します。",
+        "zh": "这些是需要解决的工作。 那就拜托您了。",
+        "en": "Confusion. Incomprehensible behavior. Please do not poke me; I will malfunction."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_032",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_talk_5",
+      "file": "zh/lobby/np0035_work_talk_5.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_talk_5.ogg",
+      "bytes": 49065,
+      "transcript": "我明白了。 老师现在无事可做，很无聊。",
+      "translations": {
+        "jp": "理解しました，先生は今，特にやるべきことはないですね，暇なんですね。",
+        "zh": "我明白了。 老师现在无事可做，很无聊。",
+        "en": "Understood. You have nothing in particular to do right now, Sensei. You are free."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_033",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_umbrella_exit_1",
+      "file": "zh/lobby/np0035_work_umbrella_exit_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_umbrella_exit_1.ogg",
+      "bytes": 8032,
+      "transcript": "啊。",
+      "translations": {
+        "jp": "あ…",
+        "zh": "啊。",
+        "en": "Ah..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_034",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_umbrella_in_1",
+      "file": "zh/lobby/np0035_work_umbrella_in_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_umbrella_in_1.ogg",
+      "bytes": 27194,
+      "transcript": "下雨的话就用这个……",
+      "translations": {
+        "jp": "雨が降ったらこれで…",
+        "zh": "下雨的话就用这个……",
+        "en": "If it rains, with this..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_035",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_umbrella_talk_1",
+      "file": "zh/lobby/np0035_work_umbrella_talk_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_umbrella_talk_1.ogg",
+      "bytes": 21348,
+      "transcript": "应该有用吧……？",
+      "translations": {
+        "jp": "役に立つのでしょうか…",
+        "zh": "应该有用吧……？",
+        "en": "Will this be of use...?"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_lobby_036",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "lobby",
+      "categoryLabel": "大厅",
+      "title": "np0035_work_umbrella_talk_2",
+      "file": "zh/lobby/np0035_work_umbrella_talk_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_work_umbrella_talk_2.ogg",
+      "bytes": 22776,
+      "transcript": "我也……一起……",
+      "translations": {
+        "jp": "私も…一緒に…",
+        "zh": "我也……一起……",
+        "en": "I will... come along too..."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_battle_001",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r53_2_battle_in_1_1",
+      "file": "zh/battle/np0035_r53_2_battle_in_1_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_r53_2_battle_in_1_1.ogg",
+      "bytes": 67826,
+      "transcript": "识别目标，确认为【什亭之箱】。将响应等级提升到最高。",
+      "translations": {
+        "jp": "目標を識別、シッテムの箱を確認。 対応レベルを最大に設定します。",
+        "zh": "识别目标，确认为【什亭之箱】。将响应等级提升到最高。",
+        "en": "Target identified. Shittim Chest confirmed. Setting response level to maximum."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_battle_002",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r53_2_battle_in_2_1",
+      "file": "zh/battle/np0035_r53_2_battle_in_2_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_r53_2_battle_in_2_1.ogg",
+      "bytes": 48986,
+      "transcript": "识别目标，确认为主操作系统A.R.O.N.A.。",
+      "translations": {
+        "jp": "目標を識別、 メインオペレータシステム、A.R.O.N.Aを確認。",
+        "zh": "识别目标，确认为主操作系统A.R.O.N.A.。",
+        "en": "Target identified. Main operating system, A.R.O.N.A., confirmed."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_battle_003",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r53_2_battle_phase2_1",
+      "file": "zh/battle/np0035_r53_2_battle_phase2_1.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_r53_2_battle_phase2_1.ogg",
+      "bytes": 33393,
+      "transcript": "确认战况，变更应对方式。",
+      "translations": {
+        "jp": "戦況を確認、対応タイプを変更。",
+        "zh": "确认战况，变更应对方式。",
+        "en": "Battle situation confirmed. Changing response type."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_battle_004",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r53_mainscenario_battle_2",
+      "file": "zh/battle/np0035_r53_mainscenario_battle_2.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_r53_mainscenario_battle_2.ogg",
+      "bytes": 61453,
+      "transcript": "已识别目标。 目前为最终决战，需要紧急应对措施。",
+      "translations": {
+        "jp": "目標の識別を完了、最終局面、緊急対応が必要。",
+        "zh": "已识别目标。 目前为最终决战，需要紧急应对措施。",
+        "en": "Target identification complete. Final phase; emergency response required."
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    },
+    {
+      "id": "plana_cn_battle_005",
+      "character": "plana",
+      "server": "cn",
+      "serverLabel": "国服语音",
+      "langDir": "zh",
+      "category": "battle",
+      "categoryLabel": "战斗",
+      "title": "np0035_r53_mainscenario_battle_7",
+      "file": "zh/battle/np0035_r53_mainscenario_battle_7.ogg",
+      "sourceUrl": "https://static.kivo.wiki/voices/students/%20%E6%99%AE%E6%8B%89%E5%A8%9C/original/cn/np0035_r53_mainscenario_battle_7.ogg",
+      "bytes": 91968,
+      "transcript": "侦测到来自乌特纳比斯汀的能量。 开始闪避！",
+      "translations": {
+        "jp": "ウトナピシュティムよりエネルギを探知、回避を！",
+        "zh": "侦测到来自乌特纳比斯汀的能量。 开始闪避！",
+        "en": "Energy detected from Utnapishtim. Take evasive action!"
+      },
+      "translationSource": {
+        "jp": "kivo.wiki(paired)",
+        "zh": "kivo.wiki",
+        "en": "supplemented"
+      },
+      "autoTranslated": true
+    }
+  ]
+}
