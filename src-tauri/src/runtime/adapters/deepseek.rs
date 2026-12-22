@@ -1,0 +1,303 @@
+use crate::runtime::adapters::AdapterEvent;
+use crate::runtime::ledger::StepInput;
+use chrono::{TimeZone, Utc};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+/// 扫描字节切片中所有 zstd 帧魔数偏移（28 B5 2F FD）
+pub fn find_zstd_frame_offsets(buf: &[u8]) -> Vec<usize> {
+    let mut offsets = Vec::new();
+    if buf.len() < 4 {
+        return offsets;
+    }
+    for i in 0..=buf.len() - 4 {
+        if buf[i] == 0x28 && buf[i + 1] == 0xB5 && buf[i + 2] == 0x2F && buf[i + 3] == 0xFD {
+            offsets.push(i);
+        }
+    }
+    offsets
+}
+
+pub fn decompress_zstd_frame(frame: &[u8]) -> anyhow::Result<Vec<u8>> {
+    let decoded = zstd::stream::decode_all(frame)?;
+    Ok(decoded)
+}
+
+struct DshFileCursor {
+    offset: u64,
+    baseline_size: u64,
+    step_seq: u64,
+}
+
+pub struct DeepSeekAdapter {
+    dsh_dir: PathBuf,
+    explicit_file: Option<PathBuf>,
+    cursors: HashMap<PathBuf, DshFileCursor>,
+    pub last_file_count: usize,
+}
+
+impl DeepSeekAdapter {
+    pub fn new(dsh_dir: PathBuf, explicit_file: Option<PathBuf>) -> Self {
+        Self {
+            dsh_dir,
+            explicit_file,
+            cursors: HashMap::new(),
+            last_file_count: 0,
+        }
+    }
+
+    fn walk_sessions(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u128)>) {
+        if depth > 3 {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for ent in entries.flatten() {
+            let path = ent.path();
+            if path.is_dir() {
+                Self::walk_sessions(&path, depth + 1, out);
+            } else if path.is_file() {
+                let name = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if name.ends_with(".jsonl.zstd") {
+                    if let Ok(meta) = fs::metadata(&path) {
+                        let mtime = meta
+                            .modified()
+                            .ok()
+                            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                            .map(|d| d.as_millis())
+                            .unwrap_or(0);
+                        out.push((path, mtime));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn files(&self) -> Vec<PathBuf> {
+        if let Some(ref f) = self.explicit_file {
+            return if f.exists() {
+                vec![f.clone()]
+            } else {
+                Vec::new()
+            };
+        }
+        let mut found = Vec::new();
+        Self::walk_sessions(&self.dsh_dir.join("sessions"), 0, &mut found);
+        found.sort_by(|a, b| b.1.cmp(&a.1));
+        found.into_iter().take(32).map(|(p, _)| p).collect()
+    }
+
+    fn process_decompressed_text(
+        text: &str,
+        file: &Path,
+        file_mtime_ms: i64,
+        cursor: &mut DshFileCursor,
+        historical: bool,
+        events: &mut Vec<AdapterEvent>,
+    ) {
+        let session_folder = file
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or("session");
+        let session_id = format!("deepseek:{session_folder}");
+
+        for raw_str in text.lines() {
+            if raw_str.is_empty() {
+                continue;
+            }
+            if !raw_str.contains("\"assistant/message\"")
+                && !raw_str.contains("\"turn/start\"")
+                && !raw_str.contains("\"turn/end\"")
+                && !raw_str.contains("\"step/start\"")
+                && !raw_str.contains("\"step/end\"")
+            {
+                continue;
+            }
+            let Ok(obj) = serde_json::from_str::<Value>(raw_str) else {
+                continue;
+            };
+            let ev_type = obj.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if ev_type == "turn/start" || ev_type == "step/start" {
+                if !historical {
+                    events.push(AdapterEvent::TurnRunning { historical });
+                }
+                continue;
+            }
+            if ev_type == "turn/end" || ev_type == "step/end" {
+                if !historical {
+                    events.push(AdapterEvent::TurnIdle { historical });
+                }
+                continue;
+            }
+            if ev_type == "assistant/message" {
+                let Some(usage) = obj.pointer("/data/usage").or_else(|| obj.get("usage")) else {
+                    continue;
+                };
+                let input = usage
+                    .get("inputTokens")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let cache_read = usage
+                    .get("cacheReadTokens")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                let output = usage
+                    .get("outputTokens")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                if input == 0 && cache_read == 0 && output == 0 {
+                    continue;
+                }
+
+                let ts_iso = obj
+                    .get("timestamp")
+                    .or_else(|| obj.get("createdAt"))
+                    .or_else(|| obj.pointer("/data/createdAt"))
+                    .and_then(|v| {
+                        if let Some(s) = v.as_str() {
+                            Some(s.to_string())
+                        } else if let Some(n) = v.as_i64() {
+                            Utc.timestamp_millis_opt(n).single().map(|dt| {
+                                dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                            })
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or_else(|| {
+                        Utc.timestamp_millis_opt(file_mtime_ms)
+                            .single()
+                            .map(|dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+                            .unwrap_or_default()
+                    });
+
+                let step_index = cursor.step_seq;
+                cursor.step_seq += 1;
+                events.push(AdapterEvent::Step {
+                    step: StepInput {
+                        harness: "deepseek".to_string(),
+                        session_id: session_id.clone(),
+                        step_index,
+                        created_at: ts_iso,
+                        status: "DONE".to_string(),
+                        input_tokens: Some(input),
+                        cache_read_tokens: Some(cache_read),
+                        output_tokens: Some(output),
+                    },
+                    historical,
+                });
+            }
+        }
+    }
+
+    pub fn scan(&mut self) -> Vec<AdapterEvent> {
+        let files = self.files();
+        let active: HashSet<PathBuf> = files.iter().cloned().collect();
+        self.cursors.retain(|k, _| active.contains(k));
+
+        let mut events = Vec::new();
+        let mut readable = 0usize;
+
+        for file in files {
+            let Ok(meta) = fs::metadata(&file) else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let file_size = meta.len();
+            let file_mtime_ms = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+
+            let cursor = self
+                .cursors
+                .entry(file.clone())
+                .or_insert_with(|| DshFileCursor {
+                    offset: 0,
+                    baseline_size: file_size,
+                    step_seq: 0,
+                });
+            if file_size < cursor.offset {
+                cursor.offset = 0;
+                cursor.baseline_size = file_size;
+                cursor.step_seq = 0;
+            }
+
+            if file_size > cursor.offset {
+                let max_read = 4 * 1024 * 1024usize;
+                let read_len = ((file_size - cursor.offset) as usize).min(max_read);
+                let mut buf = vec![0u8; read_len];
+                let bytes_read = if let Ok(mut fh) = File::open(&file) {
+                    if fh.seek(SeekFrom::Start(cursor.offset)).is_ok() {
+                        fh.read(&mut buf).unwrap_or(0)
+                    } else {
+                        0
+                    }
+                } else {
+                    0
+                };
+
+                if bytes_read > 0 {
+                    let slice = &buf[..bytes_read];
+                    let offsets = find_zstd_frame_offsets(slice);
+                    let mut consumed = 0usize;
+
+                    for i in 0..offsets.len() {
+                        let start = offsets[i];
+                        let end = if i + 1 < offsets.len() {
+                            offsets[i + 1]
+                        } else {
+                            slice.len()
+                        };
+                        let frame = &slice[start..end];
+                        match decompress_zstd_frame(frame) {
+                            Ok(decoded_bytes) => {
+                                if let Ok(decoded_text) = String::from_utf8(decoded_bytes) {
+                                    let abs_end = cursor.offset + end as u64;
+                                    let historical = abs_end <= cursor.baseline_size;
+                                    Self::process_decompressed_text(
+                                        &decoded_text,
+                                        &file,
+                                        file_mtime_ms,
+                                        cursor,
+                                        historical,
+                                        &mut events,
+                                    );
+                                }
+                                consumed = end;
+                            }
+                            Err(_) => {
+                                if i == offsets.len() - 1 {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if consumed == 0 && read_len >= max_read && offsets.len() <= 1 {
+                        consumed = bytes_read;
+                    }
+                    cursor.offset += consumed as u64;
+                }
+            }
+            readable += 1;
+        }
+
+        self.last_file_count = readable;
+        events
+    }
+}

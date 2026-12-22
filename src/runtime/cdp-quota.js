@@ -23,9 +23,13 @@ function isLoopbackWsUrl(url) {
 function getDefaultActivePortFiles() {
   const files = [];
   if (process.env.APPDATA) {
-    files.push(path.join(process.env.APPDATA, "Antigravity", "DevToolsActivePort"));
+    files.push(
+      path.join(process.env.APPDATA, "Antigravity IDE", "DevToolsActivePort"),
+      path.join(process.env.APPDATA, "Antigravity", "DevToolsActivePort")
+    );
   }
   files.push(
+    path.join(os.homedir(), "AppData", "Roaming", "Antigravity IDE", "DevToolsActivePort"),
     path.join(os.homedir(), "AppData", "Roaming", "Antigravity", "DevToolsActivePort"),
     path.join(os.homedir(), "Library", "Application Support", "Antigravity", "DevToolsActivePort"),
     path.join(os.homedir(), ".config", "Antigravity", "DevToolsActivePort")
@@ -131,18 +135,95 @@ async function discoverCdpTarget(options = {}) {
 /**
  * 页内只读额度提取函数（在 Antigravity 渲染器上下文内执行，仅提取纯数值剩余比例）
  */
-function readHostModelsQuotaInPage() {
-  const result = {
-    fiveHour: null,
-    weekly: null,
-    fetchedAt: null,
-    cacheAvailable: false,
+async function readHostModelsQuotaInPage() {
+  const extractGroup = (groups) => {
+    const group = Array.isArray(groups)
+      ? groups.find((g) => g && g.displayName === "Gemini Models")
+      : null;
+    if (!group) return null;
+    const out = { fiveHour: null, weekly: null, fetchedAt: Date.now(), cacheAvailable: true };
+    for (const b of group.buckets || []) {
+      const key =
+        b?.bucketId === "gemini-5h"
+          ? "fiveHour"
+          : b?.bucketId === "gemini-weekly"
+            ? "weekly"
+            : null;
+      const value =
+        b?.remaining?.case === "remainingFraction"
+          ? b.remaining.value
+          : typeof b?.remainingFraction === "number"
+            ? b.remainingFraction
+            : null;
+      if (
+        key &&
+        !b.disabled &&
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        value >= 0 &&
+        value <= 1
+      ) {
+        out[key] = Math.round(value * 1000) / 10;
+      }
+    }
+    return out;
   };
+
+  // 1. 优先免弹窗调用宿主已登录的 cloudCodeService.retrieveUserQuotaSummary
+  const trySvc = async (svc) => {
+    const payload = await svc.retrieveUserQuotaSummary(undefined, false);
+    return extractGroup(payload?.response?.groups ?? payload?.groups);
+  };
+  try {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.__shittimQuotaSvc?.retrieveUserQuotaSummary === "function"
+    ) {
+      const hit = await trySvc(window.__shittimQuotaSvc);
+      if (hit && (hit.fiveHour !== null || hit.weekly !== null)) return hit;
+    }
+  } catch (_) {
+    if (typeof window !== "undefined") window.__shittimQuotaSvc = null;
+  }
+  try {
+    if (typeof document !== "undefined") {
+      const seenSvc = new Set();
+      let scanned = 0;
+      for (const el of document.querySelectorAll("body *")) {
+        scanned += 1;
+        if (scanned > 500) break;
+        const fk = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+        if (!fk) continue;
+        for (let fiber = el[fk], i = 0; fiber && i < 60 && !seenSvc.has(fiber); fiber = fiber.return, i += 1) {
+          seenSvc.add(fiber);
+          const svc = fiber.memoizedProps?.value?.core?.cloudCodeService;
+          if (typeof svc?.retrieveUserQuotaSummary !== "function") continue;
+          if (typeof window !== "undefined") window.__shittimQuotaSvc = svc;
+          try {
+            const hit = await trySvc(svc);
+            if (hit && (hit.fiveHour !== null || hit.weekly !== null)) return hit;
+          } catch (_) {
+            if (typeof window !== "undefined" && window.__shittimQuotaSvc === svc) {
+              window.__shittimQuotaSvc = null;
+            }
+          }
+          break;
+        }
+      }
+    }
+  } catch (_) {}
+
+  // 2. 回退读取页内原生缓存（兼容新版 nY/mFb 与旧版 pY/jFb）
+  const empty = { fiveHour: null, weekly: null, fetchedAt: null, cacheAvailable: false };
   let group = null;
   try {
-    if (typeof pY !== "undefined" && Array.isArray(pY)) {
-      group = pY.find((g) => g && g.displayName === "Gemini Models") || null;
-    }
+    const groups =
+      typeof nY !== "undefined" && Array.isArray(nY)
+        ? nY
+        : typeof pY !== "undefined" && Array.isArray(pY)
+          ? pY
+          : [];
+    group = groups.find((g) => g && g.displayName === "Gemini Models") || null;
   } catch (_) {}
 
   if (!group && typeof document !== "undefined") {
@@ -173,31 +254,20 @@ function readHostModelsQuotaInPage() {
     }
   }
 
-  if (!group) return result;
-  result.cacheAvailable = true;
-  for (const b of group.buckets || []) {
-    const key =
-      b?.bucketId === "gemini-5h"
-        ? "fiveHour"
-        : b?.bucketId === "gemini-weekly"
-          ? "weekly"
-          : null;
-    const value =
-      b?.remaining?.case === "remainingFraction"
-        ? b.remaining.value
-        : typeof b?.remainingFraction === "number"
-          ? b.remainingFraction
-          : null;
-    if (key && !b.disabled && typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1) {
-      result[key] = Math.round(value * 1000) / 10;
-    }
-  }
+  const parsed = extractGroup(group ? [group] : []);
+  if (!parsed) return empty;
   try {
-    if (typeof jFb === "number" && Number.isFinite(jFb) && jFb > 0 && jFb <= Date.now() + 60000) {
-      result.fetchedAt = jFb;
+    const ts =
+      typeof nY !== "undefined" && Array.isArray(nY) && typeof mFb === "number"
+        ? mFb
+        : typeof jFb === "number"
+          ? jFb
+          : null;
+    if (typeof ts === "number" && Number.isFinite(ts) && ts > 0 && ts <= Date.now() + 60000) {
+      parsed.fetchedAt = ts;
     }
   } catch (_) {}
-  return result;
+  return parsed;
 }
 
 /**

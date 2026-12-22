@@ -1,0 +1,22 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "什亭额度挂件本地回环受限权限（仅允许本机 127.0.0.1 回环页面访问白名单命令）",
+  "windows": ["widget", "settings"],
+  "remote": {
+    "urls": ["http://127.0.0.1:*", "http://127.0.0.1:*/*"]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:default",
+    "allow-get-snapshot",
+    "allow-update-config",
+    "allow-pointer-event",
+    "allow-refresh-quota",
+    "allow-refresh-logs",
+    "allow-pick-easter-egg",
+    "allow-update-hit-rects",
+    "allow-send-command"
+  ]
+}

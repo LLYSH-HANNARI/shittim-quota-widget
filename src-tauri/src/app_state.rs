@@ -1,0 +1,1031 @@
+use crate::runtime::adapters::antigravity::AntigravityAdapter;
+use crate::runtime::adapters::codex::CodexAdapter;
+use crate::runtime::adapters::deepseek::DeepSeekAdapter;
+use crate::runtime::adapters::{AdapterEvent, StepNotifyPayload};
+use crate::runtime::config::{
+    merge_config, read_config_file, resolve_active_character, resolve_effective_dialogue_lang,
+    resolve_system_dialogue_lang, write_config_file, WidgetConfig,
+};
+use crate::runtime::dialogue::{DialogueCatalog, EasterEggPayload, MultiHarnessEasterEgg};
+use crate::runtime::expression_pack::{
+    ensure_expressions_scaffold, load_all_expression_packs, resolve_expressions_base_dir,
+    AllExpressionPacks,
+};
+use crate::runtime::ledger::UsageLedger;
+use crate::runtime::paths::{
+    antigravity_app_data_dir, codex_dir, dsh_dir, ResolvedResources, APP_VERSION,
+};
+use crate::runtime::quota_adapter::{
+    compute_budget_remaining_percent, HybridQuotaAdapter, ManualRefreshResult,
+};
+use crate::runtime::state_machine::WidgetStateMachine;
+use crate::runtime::theme::{
+    detect_system_is_dark, resolve_multi_harness_theme, ResolvedTheme, ThemeResolveInput,
+};
+use crate::runtime::updater::{read_update_state, UpdateState};
+use crate::runtime::watcher::{
+    get_cursor_screen_pos, get_window_rect_win32, get_work_area_nearest, hide_window_win32,
+    is_window_foreground_win32, is_window_visible_win32, set_click_through_win32,
+    set_window_bounds_no_activate, HarnessProbeSnapshot, ScreenRect, WindowBounds,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager};
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct LogicalRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct DragSession {
+    pub start_x: i32,
+    pub start_y: i32,
+    pub orig_rect: ScreenRect,
+    pub moved: bool,
+}
+
+pub struct InnerState {
+    pub config: WidgetConfig,
+    pub last_config_json: String,
+    pub sm: WidgetStateMachine,
+    pub ledger: UsageLedger,
+    pub agy_adapter: AntigravityAdapter,
+    pub codex_adapter: CodexAdapter,
+    pub dsh_adapter: DeepSeekAdapter,
+    pub quota_adapter: HybridQuotaAdapter,
+    pub dialogue: DialogueCatalog,
+    pub easter_egg: MultiHarnessEasterEgg,
+    pub expression_packs: AllExpressionPacks,
+    pub expressions_base_dir: PathBuf,
+    pub probe: HarnessProbeSnapshot,
+    pub debounced_fg: Option<String>,
+    pub pending_fg: Option<String>,
+    pub pending_fg_since: Option<Instant>,
+    pub last_focused_harness: Option<String>,
+    pub last_active_harness: String,
+    pub last_host_bounds: Option<WindowBounds>,
+    pub drag: Option<DragSession>,
+    pub context_menu_open: bool,
+    pub hit_rects: Vec<LogicalRect>,
+    pub last_ignore_cursor: Option<bool>,
+    pub had_running_target_harness: bool,
+    pub auto_exit_armed_at: Option<Instant>,
+    pub step_refresh_due_at: Option<Instant>,
+    pub http_port: u16,
+    pub quitting: bool,
+}
+
+#[derive(Clone)]
+pub struct AppCore {
+    pub inner: Arc<Mutex<InnerState>>,
+    pub user_data_dir: PathBuf,
+    pub config_path: PathBuf,
+    pub resources: ResolvedResources,
+    pub asset_token: String,
+}
+
+pub fn compute_window_dims_logical(scale: i32) -> (i32, i32) {
+    let s = scale.clamp(140, 360);
+    let width = (s + 96).max(324);
+    let height = ((s as f64) * 1.42).round() as i32 + 320;
+    (width, height)
+}
+
+pub fn clamp_rect_to_work_area(
+    x: Option<i32>,
+    y: Option<i32>,
+    w: i32,
+    h: i32,
+) -> (ScreenRect, ScreenRect) {
+    let probe_x = x.unwrap_or(0);
+    let probe_y = y.unwrap_or(0);
+    let area = get_work_area_nearest(probe_x, probe_y);
+    let max_x = (area.x + area.width - w).max(area.x);
+    let max_y = (area.y + area.height - h).max(area.y);
+    let cx = match x {
+        Some(v) => v.clamp(area.x, max_x),
+        None => (area.x + area.width - w - 18).max(area.x),
+    };
+    let cy = match y {
+        Some(v) => v.clamp(area.y, max_y),
+        None => (area.y + area.height - h - 18).max(area.y),
+    };
+    (
+        ScreenRect {
+            x: cx,
+            y: cy,
+            width: w,
+            height: h,
+        },
+        area,
+    )
+}
+
+/// 严格框定在宿主 Harness 窗口内部（物理像素坐标系）
+pub fn compute_host_docked_bounds(
+    host: WindowBounds,
+    cfg: &WidgetConfig,
+    dpi_scale: f64,
+) -> ScreenRect {
+    let (lw, lh) = compute_window_dims_logical(cfg.scale);
+    let target_w = ((lw as f64) * dpi_scale).round() as i32;
+    let target_h = ((lh as f64) * dpi_scale).round() as i32;
+    let w = target_w.min(host.width.max(180));
+    let h = target_h.min(host.height.max(220));
+    let pad_x = (8.0 * dpi_scale).round() as i32;
+    let pad_y = (10.0 * dpi_scale).round() as i32;
+
+    let raw_x = match cfg.dock_side.as_str() {
+        "left" => host.x + pad_x,
+        "right" => host.x + host.width - w - pad_x,
+        _ => host.x + host.width - w - ((cfg.offset_x as f64) * dpi_scale).round() as i32,
+    };
+    let raw_y = match cfg.dock_side.as_str() {
+        "left" | "right" => host.y + host.height - h - pad_y,
+        _ => host.y + host.height - h - ((cfg.offset_y as f64) * dpi_scale).round() as i32,
+    };
+
+    let min_x = host.x;
+    let max_x = (host.x + host.width - w).max(min_x);
+    let min_y = host.y;
+    let max_y = (host.y + host.height - h).max(min_y);
+
+    ScreenRect {
+        x: raw_x.clamp(min_x, max_x),
+        y: raw_y.clamp(min_y, max_y),
+        width: w,
+        height: h,
+    }
+}
+
+pub fn point_in_any_logical_rect_with_margin(
+    x: f64,
+    y: f64,
+    rects: &[LogicalRect],
+    margin: f64,
+) -> bool {
+    rects.iter().any(|r| {
+        r.width > 0.5
+            && r.height > 0.5
+            && x >= r.x - margin
+            && x <= r.x + r.width + margin
+            && y >= r.y - margin
+            && y <= r.y + r.height + margin
+    })
+}
+
+#[allow(dead_code)]
+pub fn point_in_any_logical_rect(x: f64, y: f64, rects: &[LogicalRect]) -> bool {
+    point_in_any_logical_rect_with_margin(x, y, rects, 2.0)
+}
+
+impl AppCore {
+    pub fn new(user_data_dir: PathBuf, resources: ResolvedResources, asset_token: String) -> Self {
+        let _ = std::fs::create_dir_all(&user_data_dir);
+        let config_path = user_data_dir.join("config.json");
+        let config = read_config_file(&config_path);
+        let last_config_json = serde_json::to_string(&config).unwrap_or_default();
+
+        let expressions_base_dir =
+            resolve_expressions_base_dir(&user_data_dir, &config.expression_pack_dir);
+        ensure_expressions_scaffold(&expressions_base_dir);
+        let expression_packs =
+            load_all_expression_packs(&expressions_base_dir, Some(&resources.assets_dir));
+
+        let ledger = UsageLedger::new(Some(user_data_dir.join("usage-ledger.json")));
+        let agy_adapter = AntigravityAdapter::new(antigravity_app_data_dir(), None);
+        let codex_adapter = CodexAdapter::new(codex_dir(), None);
+        let dsh_adapter = DeepSeekAdapter::new(dsh_dir(), None);
+        let dialogue = DialogueCatalog::load_from_file(&resources.dialogue_json);
+
+        let inner = InnerState {
+            config,
+            last_config_json,
+            sm: WidgetStateMachine::default(),
+            ledger,
+            agy_adapter,
+            codex_adapter,
+            dsh_adapter,
+            quota_adapter: HybridQuotaAdapter::default(),
+            dialogue,
+            easter_egg: MultiHarnessEasterEgg::default(),
+            expression_packs,
+            expressions_base_dir,
+            probe: HarnessProbeSnapshot::default(),
+            debounced_fg: None,
+            pending_fg: None,
+            pending_fg_since: None,
+            last_focused_harness: None,
+            last_active_harness: "antigravity".to_string(),
+            last_host_bounds: None,
+            drag: None,
+            context_menu_open: false,
+            hit_rects: Vec::new(),
+            last_ignore_cursor: None,
+            had_running_target_harness: false,
+            auto_exit_armed_at: None,
+            step_refresh_due_at: None,
+            http_port: 0,
+            quitting: false,
+        };
+
+        Self {
+            inner: Arc::new(Mutex::new(inner)),
+            user_data_dir,
+            config_path,
+            resources,
+            asset_token,
+        }
+    }
+
+    pub fn compute_theme_locked(&self, st: &InnerState) -> ResolvedTheme {
+        let sys_dark = detect_system_is_dark();
+        resolve_multi_harness_theme(&ThemeResolveInput {
+            theme_source_mode: &st.config.theme_source_mode,
+            running_harnesses: &st.probe.running,
+            foreground_harness: st.debounced_fg.as_deref(),
+            last_focused_harness: st.last_focused_harness.as_deref(),
+            system_is_dark: sys_dark,
+            gemini_config_dir: None,
+            codex_dir: None,
+            dsh_dir: None,
+            user_data_dir: Some(&self.user_data_dir),
+        })
+    }
+
+    pub fn resolve_active_harness_locked(&self, st: &mut InnerState) -> String {
+        let running = &st.probe.running;
+        if let Some(ref fg) = st.debounced_fg {
+            if running.contains(fg) {
+                st.last_active_harness = fg.clone();
+                return fg.clone();
+            }
+        }
+        if let Some(ref last) = st.last_focused_harness {
+            if running.contains(last) {
+                st.last_active_harness = last.clone();
+                return last.clone();
+            }
+        }
+        if let Some(first) = running.first() {
+            st.last_active_harness = first.clone();
+            return first.clone();
+        }
+        st.last_active_harness.clone()
+    }
+
+    pub fn sync_quota_warning_locked(&self, st: &mut InnerState) {
+        if !matches!(st.sm.persistent_state(), "idle" | "warning") {
+            return;
+        }
+        let ledger_snap = st.ledger.get_snapshot();
+        let agy_today = ledger_snap
+            .by_harness
+            .get("antigravity")
+            .and_then(|b| b.today_tokens.total)
+            .unwrap_or(0);
+        let codex_today = ledger_snap
+            .by_harness
+            .get("codex")
+            .and_then(|b| b.today_tokens.total)
+            .unwrap_or(0);
+
+        let mut vals: Vec<Option<f64>> = vec![
+            compute_budget_remaining_percent(agy_today, st.config.agy_daily_token_budget),
+            st.codex_adapter.quota_snapshot.five_hour,
+            st.codex_adapter.quota_snapshot.weekly,
+            compute_budget_remaining_percent(codex_today, st.config.codex_daily_token_budget),
+        ];
+        if st.config.manual_quota_enabled {
+            vals.push(st.config.manual_five_hour);
+            vals.push(st.config.manual_weekly);
+        }
+        if st.quota_adapter.snapshot.source == "cdp" {
+            vals.push(st.quota_adapter.snapshot.five_hour);
+            vals.push(st.quota_adapter.snapshot.weekly);
+        }
+        let low = vals
+            .into_iter()
+            .flatten()
+            .any(|v| v.is_finite() && v <= 20.0);
+        st.sm
+            .set_persistent_state(if low { "warning" } else { "idle" });
+    }
+
+    pub fn build_snapshot(&self) -> Value {
+        let mut st = self.inner.lock().unwrap();
+        let theme = self.compute_theme_locked(&st);
+        let char_id = resolve_active_character(&st.config, theme.is_night);
+        let char_pack = if char_id == "plana" {
+            st.expression_packs.plana.clone()
+        } else {
+            st.expression_packs.arona.clone()
+        };
+        let merged_spec = st
+            .dialogue
+            .get_merged_spec(char_id, &char_pack.spine_overrides);
+        let active_harness = self.resolve_active_harness_locked(&mut st);
+        let current_state = st.sm.current_state();
+        let persistent_state = st.sm.persistent_state().to_string();
+        let update_state: UpdateState = read_update_state();
+        let dialogue_lang = resolve_effective_dialogue_lang(&st.config, None);
+        let system_dialogue_lang = resolve_system_dialogue_lang(None);
+        let ledger_snap = st.ledger.get_snapshot();
+
+        serde_json::json!({
+            "version": APP_VERSION,
+            "standalone": true,
+            "runtimeEngine": "tauri-rust",
+            "isPortable": self.resources.is_portable,
+            "assetToken": self.asset_token,
+            "config": st.config,
+            "dialogueLang": dialogue_lang,
+            "systemDialogueLang": system_dialogue_lang,
+            "theme": theme,
+            "state": current_state,
+            "persistentState": persistent_state,
+            "characterSpec": merged_spec,
+            "expressionPack": char_pack,
+            "quotaWindows": st.quota_adapter.snapshot,
+            "codexQuota": st.codex_adapter.quota_snapshot,
+            "harnesses": {
+                "running": st.probe.running,
+                "foreground": st.debounced_fg,
+                "active": active_harness,
+                "hasThemeConflict": theme.has_theme_conflict,
+            },
+            "updateState": update_state,
+            "ledger": ledger_snap,
+        })
+    }
+
+    pub fn publish_snapshot(&self, app: &AppHandle) {
+        let snap = self.build_snapshot();
+        if let Some(win) = app.get_webview_window("widget") {
+            let _ = win.emit("shittim-widget:snapshot", snap);
+        }
+    }
+
+    pub fn reload_expression_packs(&self) {
+        let mut st = self.inner.lock().unwrap();
+        st.expressions_base_dir =
+            resolve_expressions_base_dir(&self.user_data_dir, &st.config.expression_pack_dir);
+        ensure_expressions_scaffold(&st.expressions_base_dir);
+        st.expression_packs =
+            load_all_expression_packs(&st.expressions_base_dir, Some(&self.resources.assets_dir));
+    }
+
+    /// 扫描三端本机只读日志，返回是否产生新状态/需要刷新快照以及需推送的实时步骤
+    pub fn scan_all_adapters(&self, app: &AppHandle) -> (usize, usize, usize) {
+        let mut live_steps: Vec<StepNotifyPayload> = Vec::new();
+        let mut changed = false;
+        let counts;
+
+        {
+            let mut st = self.inner.lock().unwrap();
+            let mut all_events = Vec::new();
+            all_events.extend(st.agy_adapter.scan());
+            all_events.extend(st.codex_adapter.scan());
+            all_events.extend(st.dsh_adapter.scan());
+            counts = (
+                st.agy_adapter.last_file_count,
+                st.codex_adapter.last_file_count,
+                st.dsh_adapter.last_file_count,
+            );
+
+            let mut recorded_any = false;
+            let mut had_live_agy_step = false;
+            for ev in all_events {
+                match ev {
+                    AdapterEvent::Step { step, historical } => {
+                        if let Some(rec) = st.ledger.record_step(&step) {
+                            recorded_any = true;
+                            changed = true;
+                            if !historical {
+                                if step.harness == "antigravity" {
+                                    had_live_agy_step = true;
+                                }
+                                if st.sm.persistent_state() == "thinking" {
+                                    st.sm.set_persistent_state("idle");
+                                }
+                                st.sm.handle_turn_success();
+                                live_steps.push(StepNotifyPayload {
+                                    harness: rec.harness,
+                                    session_id: rec.session_id,
+                                    step_index: rec.step_index,
+                                    created_at: rec.timestamp,
+                                    status: rec.status,
+                                    input_tokens: rec.tokens.input,
+                                    cache_read_tokens: rec.tokens.cache,
+                                    output_tokens: rec.tokens.output,
+                                    historical: false,
+                                });
+                            }
+                        }
+                    }
+                    AdapterEvent::TurnRunning { historical, .. } => {
+                        if !historical {
+                            st.sm.set_persistent_state("thinking");
+                            changed = true;
+                        }
+                    }
+                    AdapterEvent::TurnIdle { historical, .. } => {
+                        if !historical && st.sm.persistent_state() == "thinking" {
+                            st.sm.set_persistent_state("idle");
+                            changed = true;
+                        }
+                    }
+                    AdapterEvent::TurnError { historical, .. } => {
+                        if !historical {
+                            st.sm.set_persistent_state("error");
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            if recorded_any {
+                st.ledger.save();
+                self.sync_quota_warning_locked(&mut st);
+            }
+            if had_live_agy_step && st.config.cdp_quota_enabled {
+                st.step_refresh_due_at = Some(Instant::now() + Duration::from_millis(1200));
+            }
+        }
+
+        if let Some(win) = app.get_webview_window("widget") {
+            for s in live_steps {
+                let _ = win.emit("shittim-widget:step", s);
+            }
+        }
+        if changed {
+            self.publish_snapshot(app);
+        }
+        counts
+    }
+
+    pub fn tick_quota(&self, app: &AppHandle) {
+        let (enabled, port) = {
+            let st = self.inner.lock().unwrap();
+            (st.config.cdp_quota_enabled, st.config.cdp_port)
+        };
+        let mut reader_adapter = HybridQuotaAdapter::default();
+        // 仅在持锁外执行网络/WS IO 阻塞调用，避免卡住 GUI 命令线程
+        {
+            let mut st = self.inner.lock().unwrap();
+            std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+        }
+        let _ = reader_adapter.tick(enabled, port);
+        {
+            let mut st = self.inner.lock().unwrap();
+            std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+            self.sync_quota_warning_locked(&mut st);
+        }
+        self.publish_snapshot(app);
+    }
+
+    pub fn manual_refresh_quota(&self, app: &AppHandle) -> ManualRefreshResult {
+        self.scan_all_adapters(app);
+        let (enabled, port) = {
+            let st = self.inner.lock().unwrap();
+            (st.config.cdp_quota_enabled, st.config.cdp_port)
+        };
+        let mut reader_adapter = HybridQuotaAdapter::default();
+        {
+            let mut st = self.inner.lock().unwrap();
+            std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+        }
+        let res = reader_adapter.trigger_manual_refresh(enabled, port);
+        {
+            let mut st = self.inner.lock().unwrap();
+            std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+            self.sync_quota_warning_locked(&mut st);
+        }
+        self.publish_snapshot(app);
+        res
+    }
+
+    pub fn evaluate_multi_harness_reactions(&self, app: &AppHandle) {
+        let egg_opt: Option<EasterEggPayload>;
+        let should_quit: bool;
+
+        {
+            let mut st = self.inner.lock().unwrap();
+            let theme = self.compute_theme_locked(&st);
+            let char_id = resolve_active_character(&st.config, theme.is_night);
+            let spec = st.dialogue.get_character_spec(char_id);
+            let lang = resolve_effective_dialogue_lang(&st.config, None);
+            let now_ms = chrono::Utc::now().timestamp_millis() as u64;
+            let running = st.probe.running.clone();
+            let egg_enabled = st.config.easter_egg_enabled;
+            let egg_cooldown = st.config.easter_egg_cooldown_ms;
+
+            egg_opt = st.easter_egg.evaluate(
+                &running,
+                theme.has_theme_conflict,
+                &spec,
+                lang,
+                egg_enabled,
+                egg_cooldown,
+                now_ms,
+            );
+            if let Some(ref egg) = egg_opt {
+                st.sm.trigger_transient(&egg.state, 4200);
+            }
+
+            // 随三端自启且开启「全关自动退出」时，8 秒防抖退出
+            should_quit = if st.config.auto_start_with_harnesses
+                && st.config.auto_exit_when_harnesses_closed
+                && st.config.display_mode == "host"
+            {
+                let any_target = running.iter().any(|h| match h.as_str() {
+                    "antigravity" => st.config.auto_start_targets.antigravity,
+                    "codex" => st.config.auto_start_targets.codex,
+                    "deepseek" => st.config.auto_start_targets.deepseek,
+                    _ => false,
+                });
+                if any_target {
+                    st.had_running_target_harness = true;
+                    st.auto_exit_armed_at = None;
+                    false
+                } else if st.had_running_target_harness {
+                    let armed = *st.auto_exit_armed_at.get_or_insert_with(Instant::now);
+                    armed.elapsed() >= Duration::from_secs(8)
+                } else {
+                    false
+                }
+            } else {
+                st.auto_exit_armed_at = None;
+                false
+            };
+        }
+
+        if let Some(egg) = egg_opt {
+            if let Some(win) = app.get_webview_window("widget") {
+                let _ = win.emit("shittim-widget:easter-egg", egg);
+            }
+            self.publish_snapshot(app);
+        }
+
+        if should_quit {
+            {
+                let mut st = self.inner.lock().unwrap();
+                st.quitting = true;
+            }
+            app.exit(0);
+        }
+    }
+
+    pub fn sync_window_placement(&self, app: &AppHandle) {
+        let Some(win) = app.get_webview_window("widget") else {
+            return;
+        };
+        #[cfg(windows)]
+        let hwnd = match win.hwnd() {
+            Ok(h) => h.0 as isize,
+            Err(_) => return,
+        };
+        #[cfg(windows)]
+        let settings_focused = app
+            .get_webview_window("settings")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| is_window_foreground_win32(h.0 as isize))
+            .unwrap_or(false);
+        #[cfg(not(windows))]
+        let settings_focused = false;
+
+        let dpi_scale = win.scale_factor().unwrap_or(1.0);
+        let mut st = self.inner.lock().unwrap();
+        if st.drag.is_some() {
+            return;
+        }
+
+        if !st.config.enabled {
+            #[cfg(windows)]
+            if is_window_visible_win32(hwnd) {
+                hide_window_win32(hwnd);
+            }
+            return;
+        }
+
+        if st.config.display_mode == "host" {
+            #[cfg(windows)]
+            let own_focused =
+                st.context_menu_open || is_window_foreground_win32(hwnd) || settings_focused;
+            #[cfg(not(windows))]
+            let own_focused = st.context_menu_open || settings_focused;
+
+            let mut hb = None;
+            if st.probe.foreground_harness.is_some() {
+                if let Some(fb) = st.probe.foreground_bounds {
+                    if !fb.minimized && fb.width >= 320 && fb.height >= 240 {
+                        st.last_host_bounds = Some(fb);
+                        hb = Some(fb);
+                    }
+                }
+            } else if own_focused {
+                hb = st.last_host_bounds;
+            }
+
+            let Some(host_bounds) = hb else {
+                #[cfg(windows)]
+                if is_window_visible_win32(hwnd) {
+                    hide_window_win32(hwnd);
+                }
+                return;
+            };
+
+            let target = compute_host_docked_bounds(host_bounds, &st.config, dpi_scale);
+            #[cfg(windows)]
+            {
+                let need_move = get_window_rect_win32(hwnd)
+                    .map(|old| {
+                        (old.x - target.x).abs() > 1
+                            || (old.y - target.y).abs() > 1
+                            || (old.width - target.width).abs() > 1
+                            || (old.height - target.height).abs() > 1
+                    })
+                    .unwrap_or(true);
+                let visible = is_window_visible_win32(hwnd);
+                if need_move || !visible {
+                    set_window_bounds_no_activate(
+                        hwnd,
+                        target.x,
+                        target.y,
+                        target.width,
+                        target.height,
+                        true,
+                        true,
+                    );
+                }
+            }
+        } else {
+            let (lw, lh) = compute_window_dims_logical(st.config.scale);
+            let w_phys = ((lw as f64) * dpi_scale).round() as i32;
+            let h_phys = ((lh as f64) * dpi_scale).round() as i32;
+            let (placed, _) =
+                clamp_rect_to_work_area(st.config.desktop_x, st.config.desktop_y, w_phys, h_phys);
+            let always_top = st.config.always_on_top;
+            #[cfg(windows)]
+            {
+                let need_move = get_window_rect_win32(hwnd)
+                    .map(|old| {
+                        (old.x - placed.x).abs() > 1
+                            || (old.y - placed.y).abs() > 1
+                            || (old.width - placed.width).abs() > 1
+                            || (old.height - placed.height).abs() > 1
+                    })
+                    .unwrap_or(true);
+                let visible = is_window_visible_win32(hwnd);
+                if need_move || !visible {
+                    set_window_bounds_no_activate(
+                        hwnd,
+                        placed.x,
+                        placed.y,
+                        placed.width,
+                        placed.height,
+                        always_top,
+                        true,
+                    );
+                }
+            }
+        }
+    }
+
+    pub fn apply_config_update(&self, app: &AppHandle, partial: &Value, persist: bool) -> Value {
+        let prev_cdp_enabled;
+        let prev_cdp_port;
+        let prev_pack_dir;
+        let prev_display_mode;
+        let shortcuts_changed;
+
+        {
+            let mut st = self.inner.lock().unwrap();
+            prev_cdp_enabled = st.config.cdp_quota_enabled;
+            prev_cdp_port = st.config.cdp_port;
+            prev_pack_dir = st.config.expression_pack_dir.clone();
+            prev_display_mode = st.config.display_mode.clone();
+            let prev_recall = st.config.recall_shortcut.clone();
+            let prev_unblock = st.config.unblock_shortcut.clone();
+
+            // 从桌面模式切换进宿主跟随模式前，若未记录过桌面坐标则先保存当前窗口位置
+            let switching_to_host = partial
+                .get("displayMode")
+                .and_then(|v| v.as_str())
+                == Some("host")
+                && prev_display_mode == "desktop";
+            let mut patch = partial.clone();
+            if switching_to_host
+                && st.config.desktop_x.is_none()
+                && st.config.desktop_y.is_none()
+            {
+                #[cfg(windows)]
+                if let Some(win) = app.get_webview_window("widget") {
+                    if let Ok(h) = win.hwnd() {
+                        if let Some(rc) = get_window_rect_win32(h.0 as isize) {
+                            if let Some(obj) = patch.as_object_mut() {
+                                obj.insert("desktopX".to_string(), serde_json::json!(rc.x));
+                                obj.insert("desktopY".to_string(), serde_json::json!(rc.y));
+                            }
+                        }
+                    }
+                }
+            }
+
+            let next = merge_config(&st.config, &patch);
+            shortcuts_changed =
+                next.recall_shortcut != prev_recall || next.unblock_shortcut != prev_unblock;
+            st.config = next;
+            st.last_config_json = serde_json::to_string(&st.config).unwrap_or_default();
+            if persist {
+                write_config_file(&self.config_path, &st.config);
+            }
+            self.sync_quota_warning_locked(&mut st);
+        }
+
+        let (pack_changed, cdp_changed) = {
+            let st = self.inner.lock().unwrap();
+            (
+                st.config.expression_pack_dir != prev_pack_dir,
+                st.config.cdp_quota_enabled != prev_cdp_enabled || st.config.cdp_port != prev_cdp_port,
+            )
+        };
+
+        if pack_changed {
+            self.reload_expression_packs();
+        }
+        if shortcuts_changed {
+            crate::menus::register_global_shortcuts(app, self);
+        }
+        self.sync_window_placement(app);
+        self.publish_snapshot(app);
+
+        if cdp_changed {
+            let core_clone = self.clone();
+            let app_clone = app.clone();
+            std::thread::spawn(move || core_clone.tick_quota(&app_clone));
+        }
+
+        self.build_snapshot()
+    }
+
+    pub fn dock_widget(&self, app: &AppHandle, side: &str) {
+        let mode = self.inner.lock().unwrap().config.display_mode.clone();
+        if mode == "desktop" {
+            let Some(win) = app.get_webview_window("widget") else {
+                return;
+            };
+            let dpi = win.scale_factor().unwrap_or(1.0);
+            let scale = self.inner.lock().unwrap().config.scale;
+            let (lw, lh) = compute_window_dims_logical(scale);
+            let w_phys = ((lw as f64) * dpi).round() as i32;
+            let h_phys = ((lh as f64) * dpi).round() as i32;
+            #[cfg(windows)]
+            let cur_pt = win
+                .hwnd()
+                .ok()
+                .and_then(|h| get_window_rect_win32(h.0 as isize))
+                .map(|r| (r.x, r.y))
+                .unwrap_or((0, 0));
+            #[cfg(not(windows))]
+            let cur_pt = (0, 0);
+            let area = get_work_area_nearest(cur_pt.0, cur_pt.1);
+            let pad = (12.0 * dpi).round() as i32;
+            let dx = if side == "left" {
+                area.x + pad
+            } else {
+                area.x + area.width - w_phys - pad
+            };
+            let dy = area.y + area.height - h_phys - pad;
+            let _ = self.apply_config_update(
+                app,
+                &serde_json::json!({ "desktopX": dx, "desktopY": dy }),
+                true,
+            );
+        } else {
+            let _ = self.apply_config_update(
+                app,
+                &serde_json::json!({ "dockSide": side, "offsetX": 8, "offsetY": 10 }),
+                true,
+            );
+        }
+    }
+
+    pub fn reset_widget_position(&self, app: &AppHandle) {
+        let _ = self.apply_config_update(
+            app,
+            &serde_json::json!({
+                "dockSide": "right",
+                "offsetX": 20,
+                "offsetY": 16,
+                "desktopX": null,
+                "desktopY": null
+            }),
+            true,
+        );
+    }
+
+    pub fn recall_widget_window(&self, app: &AppHandle) {
+        let _ = self.apply_config_update(
+            app,
+            &serde_json::json!({ "enabled": true, "clickThrough": false }),
+            true,
+        );
+    }
+
+    /// 处理拖拽与抚摸事件（强制使用 Win32 物理坐标避免高 DPI 拖拽漂移）
+    pub fn handle_pointer(&self, app: &AppHandle, action: &str) -> Value {
+        let Some(win) = app.get_webview_window("widget") else {
+            return serde_json::json!({ "moved": false });
+        };
+        let dpi = win.scale_factor().unwrap_or(1.0);
+        #[cfg(windows)]
+        let hwnd = match win.hwnd() {
+            Ok(h) => h.0 as isize,
+            Err(_) => return serde_json::json!({ "moved": false }),
+        };
+
+        if action == "pet" {
+            let triggered = {
+                let mut st = self.inner.lock().unwrap();
+                st.sm.handle_petting()
+            };
+            if triggered {
+                self.publish_snapshot(app);
+            }
+            return serde_json::json!({ "moved": false });
+        }
+
+        if action == "down" {
+            #[cfg(windows)]
+            set_click_through_win32(hwnd, false);
+            let Some((cx, cy)) = get_cursor_screen_pos() else {
+                return serde_json::json!({ "moved": false });
+            };
+            #[cfg(windows)]
+            let Some(orig_rect) = get_window_rect_win32(hwnd) else {
+                return serde_json::json!({ "moved": false });
+            };
+            #[cfg(not(windows))]
+            let orig_rect = ScreenRect {
+                x: 0,
+                y: 0,
+                width: 324,
+                height: 620,
+            };
+            {
+                let mut st = self.inner.lock().unwrap();
+                st.last_ignore_cursor = Some(false);
+                st.drag = Some(DragSession {
+                    start_x: cx,
+                    start_y: cy,
+                    orig_rect,
+                    moved: false,
+                });
+                st.sm.handle_pointer_down();
+            }
+            self.publish_snapshot(app);
+            return serde_json::json!({ "moved": false });
+        }
+
+        if action == "move" {
+            let Some((cx, cy)) = get_cursor_screen_pos() else {
+                return serde_json::json!({ "moved": false });
+            };
+            let move_target = {
+                let mut st = self.inner.lock().unwrap();
+                let display_mode = st.config.display_mode.clone();
+                let last_host = st.last_host_bounds;
+                let always_top = st.config.always_on_top || display_mode == "host";
+                let Some(ref mut drag) = st.drag else {
+                    return serde_json::json!({ "moved": false });
+                };
+                let dx = cx - drag.start_x;
+                let dy = cy - drag.start_y;
+                let threshold = (7.0 * dpi).round();
+                if !drag.moved && ((dx * dx + dy * dy) as f64).sqrt() <= threshold {
+                    return serde_json::json!({ "moved": false });
+                }
+                let newly_dragged = !drag.moved;
+                drag.moved = true;
+                let mut nx = drag.orig_rect.x + dx;
+                let mut ny = drag.orig_rect.y + dy;
+                let w = drag.orig_rect.width;
+                let h = drag.orig_rect.height;
+
+                if display_mode == "host" {
+                    if let Some(hb) = last_host {
+                        let max_x = (hb.x + hb.width - w).max(hb.x);
+                        let max_y = (hb.y + hb.height - h).max(hb.y);
+                        nx = nx.clamp(hb.x, max_x);
+                        ny = ny.clamp(hb.y, max_y);
+                    }
+                }
+                if newly_dragged {
+                    st.sm.handle_drag_start();
+                }
+                (nx, ny, w, h, always_top, newly_dragged)
+            };
+
+            #[cfg(windows)]
+            set_window_bounds_no_activate(
+                hwnd,
+                move_target.0,
+                move_target.1,
+                move_target.2,
+                move_target.3,
+                move_target.4,
+                false,
+            );
+            if move_target.5 {
+                self.publish_snapshot(app);
+            }
+            return serde_json::json!({ "moved": true });
+        }
+
+        if action == "up" || action == "cancel" {
+            let finish_info = {
+                let mut st = self.inner.lock().unwrap();
+                let Some(drag) = st.drag.take() else {
+                    return serde_json::json!({ "moved": false });
+                };
+                st.sm.handle_pointer_up();
+                (
+                    drag.moved,
+                    st.config.display_mode.clone(),
+                    st.config.snap_to_edge,
+                    st.last_host_bounds,
+                )
+            };
+
+            if finish_info.0 {
+                #[cfg(windows)]
+                if let Some(b) = get_window_rect_win32(hwnd) {
+                    if finish_info.1 == "host" {
+                        if let Some(hb) = finish_info.3 {
+                            let snap_px = (32.0 * dpi).round() as i32;
+                            let dock_side = if finish_info.2 {
+                                if b.x - hb.x < snap_px {
+                                    "left"
+                                } else if hb.x + hb.width - (b.x + b.width) < snap_px {
+                                    "right"
+                                } else {
+                                    ""
+                                }
+                            } else {
+                                ""
+                            };
+                            let offset_x =
+                                (((hb.x + hb.width - b.x - b.width).max(0)) as f64 / dpi).round()
+                                    as i32;
+                            let offset_y =
+                                (((hb.y + hb.height - b.y - b.height).max(0)) as f64 / dpi).round()
+                                    as i32;
+                            let _ = self.apply_config_update(
+                                app,
+                                &serde_json::json!({
+                                    "dockSide": dock_side,
+                                    "offsetX": offset_x,
+                                    "offsetY": offset_y
+                                }),
+                                true,
+                            );
+                        }
+                    } else {
+                        let area = get_work_area_nearest(b.x, b.y);
+                        let mut x = b.x;
+                        let max_y = (area.y + area.height - b.height).max(area.y);
+                        let y = b.y.clamp(area.y, max_y);
+                        let snap_px = (36.0 * dpi).round() as i32;
+                        let edge_pad = (8.0 * dpi).round() as i32;
+                        if finish_info.2 {
+                            if x - area.x < snap_px {
+                                x = area.x + edge_pad;
+                            } else if area.x + area.width - (x + b.width) < snap_px {
+                                x = area.x + area.width - b.width - edge_pad;
+                            }
+                        }
+                        let _ = self.apply_config_update(
+                            app,
+                            &serde_json::json!({ "desktopX": x, "desktopY": y }),
+                            true,
+                        );
+                    }
+                }
+            } else {
+                self.publish_snapshot(app);
+            }
+            self.sync_window_placement(app);
+            return serde_json::json!({ "moved": finish_info.0 });
+        }
+
+        serde_json::json!({ "moved": false })
+    }
+}

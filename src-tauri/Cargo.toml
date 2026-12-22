@@ -1,0 +1,65 @@
+[package]
+name = "shittim-quota-widget"
+version = "2.2.0"
+edition = "2021"
+description = "什亭额度挂件 — Tauri v2 + Rust 轻量透明桌宠（三端只读监控、本机 CDP 额度、二合一守望自启与原地自更新）"
+default-run = "shittim-quota-widget"
+
+[features]
+default = []
+asset-packer = ["dep:image", "dep:webp"]
+
+[[bin]]
+name = "shittim-quota-widget"
+path = "src/main.rs"
+
+[[bin]]
+name = "asset-packer"
+path = "src/bin/asset_packer.rs"
+required-features = ["asset-packer"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+dirs = "6"
+hex = "0.4"
+notify = { version = "7", default-features = false, features = ["macos_fsevent"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tiny_http = "0.12"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+ureq = { version = "2", features = ["json", "tls"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+zstd = "0.13"
+
+# 仅构建期资产压缩工具使用，主程序不链接
+image = { version = "0.25", default-features = false, features = ["png", "ico"], optional = true }
+webp = { version = "0.3", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

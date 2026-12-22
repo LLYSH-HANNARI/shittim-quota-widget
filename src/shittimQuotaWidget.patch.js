@@ -216,6 +216,7 @@ async function handleApiRoute(req, res, pathname) {
       updateState,
       autostart,
       harnesses: harnessMonitor ? harnessMonitor.snapshot : { running: [] },
+      quotaWindows: quotaAdapter ? quotaAdapter.snapshot : null,
       expressionPacks,
       expressionsBaseDir,
       standalone: runtimeContext.standalone,

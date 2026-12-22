@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pointer-event"
+description = "Enables the pointer_event command without any pre-configured scope."
+commands.allow = ["pointer_event"]
+
+[[permission]]
+identifier = "deny-pointer-event"
+description = "Denies the pointer_event command without any pre-configured scope."
+commands.deny = ["pointer_event"]

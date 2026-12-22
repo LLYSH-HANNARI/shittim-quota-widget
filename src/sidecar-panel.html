@@ -409,9 +409,24 @@
       <div class="row">
         <div class="row-info">
           <div class="row-title">Antigravity 本机 CDP 剩余额度同步</div>
-          <div class="row-desc">自动读取 DevToolsActivePort 并回退探测下方端口；用 <code>--remote-debugging-port=9222</code>（或运行 scripts/launch-antigravity-cdp.bat）启动 AGY 即可同步 5H/1W 剩余 %</div>
+          <div class="row-desc" id="cdpStatusDesc">正在探测本机 CDP 连接状态…</div>
         </div>
         <button class="btn" id="btnCdpQuota"></button>
+      </div>
+      <div class="row row-col" id="cdpGuideRow">
+        <div class="row-info">
+          <div class="row-title">一键配置启动入口（无需手写命令行）</div>
+          <div class="row-desc" id="cdpGuideHint">自动识别 Antigravity 桌面端路径，可一键修补现有快捷方式（支持随时还原）或生成独立桌面快捷方式，绝不修改宿主原生文件</div>
+        </div>
+        <div class="inline-actions" style="width:100%;">
+          <button class="btn" id="btnPatchShortcuts" style="flex:1;">一键修补现有快捷方式</button>
+          <button class="btn is-off" id="btnRestoreShortcuts" style="display:none;">还原原快捷方式</button>
+        </div>
+        <div class="inline-actions" style="width:100%;">
+          <button class="btn is-off" id="btnCreateCdpShortcut" style="flex:1;">生成独立桌面快捷方式</button>
+          <button class="btn is-off" id="btnLaunchCdpAgy" style="flex:1;">以额度同步模式启动</button>
+        </div>
+        <div id="cdpFeedbackBox" class="notice-box" style="display:none;width:100%;margin-top:4px;margin-bottom:0;"></div>
       </div>
       <div class="row row-col">
         <div class="row-info">
@@ -525,6 +540,10 @@
       let updateState = {};
       let themeInfo = {};
       let harnessInfo = {};
+      let quotaWindows = null;
+      let detectedAgyExe = "";
+      let shortcutPatch = { patchedCount: 0, patchedPaths: [] };
+      let cdpActionHint = "";
       let exprPacks = null;
       let systemDialogueLang = "zh";
       let isNight = false;
@@ -626,8 +645,58 @@
         $("volVal").textContent = vol + "%";
 
         $("manualInputsWrap").style.display = cfg.manualQuotaEnabled ? "flex" : "none";
+        const cdpPortNum = Number(cfg.cdpPort || 9222);
+        const cdpStatusEl = $("cdpStatusDesc");
+        if (cdpStatusEl) {
+          if (cfg.cdpQuotaEnabled === false) {
+            cdpStatusEl.textContent = "已关闭：当前仅使用纯本地只读日志统计";
+          } else if (
+            quotaWindows &&
+            quotaWindows.source === "cdp" &&
+            (quotaWindows.fiveHour !== null || quotaWindows.weekly !== null)
+          ) {
+            const h5 = quotaWindows.fiveHour !== null ? `${quotaWindows.fiveHour}%` : "—";
+            const w1 = quotaWindows.weekly !== null ? `${quotaWindows.weekly}%` : "—";
+            cdpStatusEl.textContent = `● 已连接并同步（5H: ${h5} · 1W: ${w1}）`;
+          } else if (quotaWindows && quotaWindows.source === "cdp" && quotaWindows.online) {
+            cdpStatusEl.textContent = `● 已连上本机 ${cdpPortNum} 端口：点下方「立即刷新」或在宿主点开一次 Settings → Models 即可显示剩余 %`;
+          } else {
+            const agyRunning = (harnessInfo?.running || []).includes("antigravity");
+            cdpStatusEl.textContent = agyRunning
+              ? `○ 未检测到本机 ${cdpPortNum} 端口（当前 Antigravity 未带调试端口启动；需彻底退出后用下方一键生成的快捷方式打开）`
+              : `○ 未检测到本机 ${cdpPortNum} 端口（可直接点击下方「以额度同步模式启动」或桌面快捷方式打开 Antigravity）`;
+          }
+        }
+        const cdpGuideHintEl = $("cdpGuideHint");
+        const patchedCount = Number(shortcutPatch?.patchedCount || 0);
+        if ($("btnPatchShortcuts")) {
+          $("btnPatchShortcuts").textContent =
+            patchedCount > 0 ? `重新修补快捷方式 (已修补 ${patchedCount} 个)` : "一键修补现有快捷方式";
+        }
+        if ($("btnRestoreShortcuts")) {
+          $("btnRestoreShortcuts").style.display = patchedCount > 0 ? "inline-flex" : "none";
+        }
+        if (cdpGuideHintEl) {
+          if (patchedCount > 0) {
+            cdpGuideHintEl.textContent = `已修补 ${patchedCount} 个现有快捷方式（原参数已备份，可随时一键还原）；退出当前 Antigravity 后直接双击原图标即可自动同步`;
+          } else if (detectedAgyExe) {
+            cdpGuideHintEl.textContent = `已自动识别宿主：${detectedAgyExe}（可一键修补现有快捷方式或生成独立桌面快捷方式，绝不修改原程序）`;
+          } else {
+            cdpGuideHintEl.textContent =
+              "自动识别 Antigravity 桌面端路径，可一键修补现有快捷方式（支持随时还原）或生成独立桌面快捷方式，绝不修改宿主原生文件";
+          }
+        }
+        const fbEl = $("cdpFeedbackBox");
+        if (fbEl) {
+          if (cdpActionHint) {
+            fbEl.style.display = "block";
+            fbEl.textContent = cdpActionHint;
+          } else {
+            fbEl.style.display = "none";
+          }
+        }
         if (document.activeElement !== $("cdpPortInput")) {
-          $("cdpPortInput").value = Number(cfg.cdpPort || 9222);
+          $("cdpPortInput").value = cdpPortNum;
         }
         if (document.activeElement !== $("agyBudgetInput")) {
           $("agyBudgetInput").value = Number(cfg.agyDailyTokenBudget || 0);
@@ -642,13 +711,14 @@
           $("input1w").value = cfg.manualWeekly ?? "";
         }
 
-        const ver = updateState.version || "2.1.0";
+        const ver = updateState.version || "2.2.0";
         $("verLabel").textContent = "v" + ver;
         $("curVerText").textContent = "v" + ver;
         $("devBadge").style.display = updateState.isDevMode ? "inline-block" : "none";
-        $("updateBanner").classList.toggle("visible", Boolean(updateState.pendingUpdateVersion));
-        if (updateState.pendingUpdateVersion) {
-          $("updateTitle").textContent = "新版本 v" + updateState.pendingUpdateVersion + " 已就绪";
+        const pendingVer = updateState.pendingUpdateVersion || updateState.pendingVersion;
+        $("updateBanner").classList.toggle("visible", Boolean(pendingVer));
+        if (pendingVer) {
+          $("updateTitle").textContent = "新版本 v" + pendingVer + " 已就绪";
           $("updateNotes").textContent = updateState.pendingUpdateNotes || "重启独立挂件后立即生效";
         }
         $("btnCheckUpdate").disabled = checkingUpdate;
@@ -689,6 +759,13 @@
             updateState = d.updateState || {};
             themeInfo = d.theme || {};
             harnessInfo = d.harnesses || {};
+            quotaWindows = d.quotaWindows || null;
+            if (typeof d.detectedAntigravityExe === "string") {
+              detectedAgyExe = d.detectedAntigravityExe;
+            }
+            if (d.shortcutPatch) {
+              shortcutPatch = d.shortcutPatch;
+            }
             exprPacks = d.expressionPacks || null;
             systemDialogueLang = d.systemDialogueLang || "zh";
             isStandalone = Boolean(d.standalone);
@@ -740,6 +817,72 @@
 
       $("btnVoiceEnabled").addEventListener("click", () => saveConfig({ voiceEnabled: !cfg.voiceEnabled }));
       $("btnCdpQuota").addEventListener("click", () => saveConfig({ cdpQuotaEnabled: cfg.cdpQuotaEnabled === false }));
+      $("btnPatchShortcuts").addEventListener("click", async () => {
+        $("btnPatchShortcuts").disabled = true;
+        cdpActionHint = "正在扫描桌面与开始菜单中的 Antigravity 快捷方式并备份原参数…";
+        render();
+        try {
+          const r = await apiFetch("/api/cdp/patch-shortcuts", { method: "POST", body: "{}" });
+          const d = await r.json().catch(() => null);
+          if (d?.shortcutPatch) shortcutPatch = d.shortcutPatch;
+          cdpActionHint = d?.ok
+            ? d.message || "已修补现有快捷方式"
+            : d?.error || "当前运行模式暂不支持一键修补快捷方式";
+        } catch (_) {
+          cdpActionHint = "修补快捷方式请求失败，请检查本地服务状态";
+        }
+        $("btnPatchShortcuts").disabled = false;
+        render();
+      });
+      $("btnRestoreShortcuts").addEventListener("click", async () => {
+        $("btnRestoreShortcuts").disabled = true;
+        cdpActionHint = "正在还原原有快捷方式参数…";
+        render();
+        try {
+          const r = await apiFetch("/api/cdp/restore-shortcuts", { method: "POST", body: "{}" });
+          const d = await r.json().catch(() => null);
+          if (d?.shortcutPatch) shortcutPatch = d.shortcutPatch;
+          cdpActionHint = d?.ok
+            ? d.message || "已还原原有快捷方式"
+            : d?.error || "还原快捷方式失败";
+        } catch (_) {
+          cdpActionHint = "还原快捷方式请求失败";
+        }
+        $("btnRestoreShortcuts").disabled = false;
+        render();
+      });
+      $("btnCreateCdpShortcut").addEventListener("click", async () => {
+        $("btnCreateCdpShortcut").disabled = true;
+        cdpActionHint = "正在自动识别 Antigravity 路径并生成桌面快捷方式…";
+        render();
+        try {
+          const r = await apiFetch("/api/cdp/create-shortcut", { method: "POST", body: "{}" });
+          const d = await r.json().catch(() => null);
+          cdpActionHint = d?.ok
+            ? d.message || "已在桌面生成快捷方式"
+            : d?.error || "当前运行模式暂不支持一键生成快捷方式（请使用 Tauri 便携版或 scripts/launch-antigravity-cdp.bat）";
+        } catch (_) {
+          cdpActionHint = "生成快捷方式请求失败，请检查本地服务状态";
+        }
+        $("btnCreateCdpShortcut").disabled = false;
+        render();
+      });
+      $("btnLaunchCdpAgy").addEventListener("click", async () => {
+        $("btnLaunchCdpAgy").disabled = true;
+        cdpActionHint = "正在检测宿主状态并尝试以额度同步模式启动…";
+        render();
+        try {
+          const r = await apiFetch("/api/cdp/launch", { method: "POST", body: "{}" });
+          const d = await r.json().catch(() => null);
+          cdpActionHint = d?.ok
+            ? d.message || "已启动 Antigravity"
+            : d?.error || "当前运行模式暂不支持一键拉起，请双击桌面快捷方式启动";
+        } catch (_) {
+          cdpActionHint = "启动请求失败，请检查本地服务状态";
+        }
+        $("btnLaunchCdpAgy").disabled = false;
+        render();
+      });
       $("btnSaveCdpPort").addEventListener("click", () => {
         saveConfig({ cdpPort: Number($("cdpPortInput").value || 9222) });
       });

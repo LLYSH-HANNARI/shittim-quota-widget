@@ -1,0 +1,404 @@
+use crate::runtime::adapters::AdapterEvent;
+use crate::runtime::ledger::StepInput;
+use chrono::{DateTime, TimeZone, Utc};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexQuotaSnapshot {
+    pub five_hour: Option<f64>,
+    pub weekly: Option<f64>,
+    pub primary_reset_at: Option<Value>,
+    pub secondary_reset_at: Option<Value>,
+    pub plan_type: Option<String>,
+    pub fetched_at: Option<i64>,
+    pub online: bool,
+    pub source: String,
+    pub source_name: String,
+    pub model1_label: String,
+    pub model2_label: String,
+}
+
+impl Default for CodexQuotaSnapshot {
+    fn default() -> Self {
+        Self {
+            five_hour: None,
+            weekly: None,
+            primary_reset_at: None,
+            secondary_reset_at: None,
+            plan_type: None,
+            fetched_at: None,
+            online: false,
+            source: "codex-log".to_string(),
+            source_name: "Codex 本地日志".to_string(),
+            model1_label: "5 小时".to_string(),
+            model2_label: "1 周".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedCodexRateLimits {
+    pub five_hour: Option<f64>,
+    pub weekly: Option<f64>,
+    pub primary_reset_at: Option<Value>,
+    pub secondary_reset_at: Option<Value>,
+    pub plan_type: Option<String>,
+}
+
+fn extract_window_pct(win: Option<&Value>) -> Option<f64> {
+    let obj = win?.as_object()?;
+    if let Some(rem) = obj
+        .get("remaining_percent")
+        .or_else(|| obj.get("remainingPercent"))
+        .and_then(|v| v.as_f64())
+        .filter(|n| n.is_finite())
+    {
+        return Some((rem.clamp(0.0, 100.0) * 10.0).round() / 10.0);
+    }
+    if let Some(used) = obj
+        .get("used_percent")
+        .or_else(|| obj.get("usedPercent"))
+        .and_then(|v| v.as_f64())
+        .filter(|n| n.is_finite())
+    {
+        return Some(((100.0 - used).clamp(0.0, 100.0) * 10.0).round() / 10.0);
+    }
+    if let Some(frac) = obj
+        .get("remainingFraction")
+        .and_then(|v| v.as_f64())
+        .filter(|n| n.is_finite())
+    {
+        return Some(((frac * 100.0).clamp(0.0, 100.0) * 10.0).round() / 10.0);
+    }
+    None
+}
+
+pub fn parse_codex_rate_limits(rate_limits: &Value) -> Option<ParsedCodexRateLimits> {
+    let obj = rate_limits.as_object()?;
+    let primary = extract_window_pct(obj.get("primary"));
+    let secondary = extract_window_pct(obj.get("secondary"));
+    if primary.is_none() && secondary.is_none() {
+        return None;
+    }
+    let primary_reset_at = obj
+        .get("primary")
+        .and_then(|w| w.get("resets_at").or_else(|| w.get("resetsAt")))
+        .cloned();
+    let secondary_reset_at = obj
+        .get("secondary")
+        .and_then(|w| w.get("resets_at").or_else(|| w.get("resetsAt")))
+        .cloned();
+    let plan_type = obj
+        .get("plan_type")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    Some(ParsedCodexRateLimits {
+        five_hour: primary,
+        weekly: secondary,
+        primary_reset_at,
+        secondary_reset_at,
+        plan_type,
+    })
+}
+
+struct CodexFileCursor {
+    offset: u64,
+    pending: Vec<u8>,
+    baseline_size: u64,
+    step_seq: u64,
+    last_total_tokens: Option<u64>,
+    discarding: bool,
+}
+
+pub struct CodexAdapter {
+    codex_dir: PathBuf,
+    explicit_file: Option<PathBuf>,
+    cursors: HashMap<PathBuf, CodexFileCursor>,
+    pub quota_snapshot: CodexQuotaSnapshot,
+    pub last_file_count: usize,
+}
+
+impl CodexAdapter {
+    pub fn new(codex_dir: PathBuf, explicit_file: Option<PathBuf>) -> Self {
+        Self {
+            codex_dir,
+            explicit_file,
+            cursors: HashMap::new(),
+            quota_snapshot: CodexQuotaSnapshot::default(),
+            last_file_count: 0,
+        }
+    }
+
+    fn walk_sessions(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u128)>) {
+        if depth > 4 {
+            return;
+        }
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for ent in entries.flatten() {
+            let path = ent.path();
+            if path.is_dir() {
+                Self::walk_sessions(&path, depth + 1, out);
+            } else if path.is_file()
+                && path
+                    .extension()
+                    .and_then(|s| s.to_str())
+                    .map(|e| e.eq_ignore_ascii_case("jsonl"))
+                    .unwrap_or(false)
+            {
+                if let Ok(meta) = fs::metadata(&path) {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    out.push((path, mtime));
+                }
+            }
+        }
+    }
+
+    pub fn files(&self) -> Vec<PathBuf> {
+        if let Some(ref f) = self.explicit_file {
+            return if f.exists() {
+                vec![f.clone()]
+            } else {
+                Vec::new()
+            };
+        }
+        let mut found = Vec::new();
+        Self::walk_sessions(&self.codex_dir.join("sessions"), 0, &mut found);
+        found.sort_by(|a, b| b.1.cmp(&a.1));
+        found.into_iter().take(32).map(|(p, _)| p).collect()
+    }
+
+    pub fn scan(&mut self) -> Vec<AdapterEvent> {
+        let files = self.files();
+        let active: HashSet<PathBuf> = files.iter().cloned().collect();
+        self.cursors.retain(|k, _| active.contains(k));
+
+        let mut events = Vec::new();
+        let mut readable = 0usize;
+        let mut latest_quota_ts = self.quota_snapshot.fetched_at.unwrap_or(0);
+
+        for file in files {
+            let Ok(meta) = fs::metadata(&file) else {
+                continue;
+            };
+            if !meta.is_file() {
+                continue;
+            }
+            let file_size = meta.len();
+            let file_mtime_ms = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+
+            let cursor = self
+                .cursors
+                .entry(file.clone())
+                .or_insert_with(|| CodexFileCursor {
+                    offset: 0,
+                    pending: Vec::new(),
+                    baseline_size: file_size,
+                    step_seq: 0,
+                    last_total_tokens: None,
+                    discarding: false,
+                });
+
+            if file_size < cursor.offset {
+                cursor.offset = 0;
+                cursor.pending.clear();
+                cursor.baseline_size = file_size;
+                cursor.step_seq = 0;
+                cursor.last_total_tokens = None;
+                cursor.discarding = false;
+            }
+
+            let stem = file
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("session");
+            let session_id = format!("codex:{stem}");
+
+            if let Ok(mut fh) = File::open(&file) {
+                let mut budget: usize = 8 * 1024 * 1024;
+                let mut chunk = vec![0u8; 262_144];
+
+                while cursor.offset < file_size && budget > 0 {
+                    let want = ((file_size - cursor.offset) as usize)
+                        .min(chunk.len())
+                        .min(budget);
+                    if fh.seek(SeekFrom::Start(cursor.offset)).is_err() {
+                        break;
+                    }
+                    let Ok(n) = fh.read(&mut chunk[..want]) else {
+                        break;
+                    };
+                    if n == 0 {
+                        break;
+                    }
+                    cursor.offset += n as u64;
+                    budget -= n;
+                    cursor.pending.extend_from_slice(&chunk[..n]);
+
+                    while let Some(pos) = cursor.pending.iter().position(|&b| b == b'\n') {
+                        let line: Vec<u8> = cursor.pending.drain(..=pos).collect();
+                        let line = &line[..line.len() - 1];
+                        if cursor.discarding {
+                            cursor.discarding = false;
+                            continue;
+                        }
+                        if line.is_empty() || line.len() > 4 * 1024 * 1024 {
+                            continue;
+                        }
+                        let Ok(raw_str) = std::str::from_utf8(line) else {
+                            continue;
+                        };
+                        if !raw_str.contains("\"token_count\"")
+                            && !raw_str.contains("\"task_started\"")
+                            && !raw_str.contains("\"task_complete\"")
+                        {
+                            continue;
+                        }
+
+                        let Ok(obj) = serde_json::from_str::<Value>(raw_str) else {
+                            continue;
+                        };
+                        if obj.get("type").and_then(|v| v.as_str()) != Some("event_msg") {
+                            continue;
+                        }
+                        let Some(payload) = obj.get("payload") else {
+                            continue;
+                        };
+                        let historical =
+                            cursor.offset.saturating_sub(cursor.pending.len() as u64)
+                                <= cursor.baseline_size;
+                        let ptype = payload.get("type").and_then(|v| v.as_str()).unwrap_or("");
+
+                        if ptype == "task_started" {
+                            if !historical {
+                                events.push(AdapterEvent::TurnRunning { historical });
+                            }
+                            continue;
+                        }
+                        if ptype == "task_complete" {
+                            if !historical {
+                                events.push(AdapterEvent::TurnIdle { historical });
+                            }
+                            continue;
+                        }
+                        if ptype == "token_count" {
+                            let ts_str = obj
+                                .get("timestamp")
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string())
+                                .unwrap_or_else(|| {
+                                    Utc.timestamp_millis_opt(file_mtime_ms)
+                                        .single()
+                                        .map(|dt| {
+                                            dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                                        })
+                                        .unwrap_or_default()
+                                });
+                            let ts_ms = DateTime::parse_from_rfc3339(&ts_str)
+                                .ok()
+                                .map(|dt| dt.timestamp_millis())
+                                .unwrap_or(file_mtime_ms);
+
+                            let rl_val = payload
+                                .get("rate_limits")
+                                .or_else(|| payload.pointer("/info/rate_limits"));
+                            if let Some(rl) = rl_val.and_then(parse_codex_rate_limits) {
+                                if ts_ms >= latest_quota_ts {
+                                    latest_quota_ts = ts_ms;
+                                    self.quota_snapshot = CodexQuotaSnapshot {
+                                        five_hour: rl.five_hour,
+                                        weekly: rl.weekly,
+                                        primary_reset_at: rl.primary_reset_at,
+                                        secondary_reset_at: rl.secondary_reset_at,
+                                        plan_type: rl.plan_type,
+                                        fetched_at: Some(ts_ms),
+                                        online: true,
+                                        source: "codex-log".to_string(),
+                                        source_name: "Codex 本地日志".to_string(),
+                                        model1_label: "5 小时窗口".to_string(),
+                                        model2_label: "1 周窗口".to_string(),
+                                    };
+                                }
+                            }
+
+                            let total_acc = payload
+                                .pointer("/info/total_token_usage/total_tokens")
+                                .and_then(|v| v.as_u64());
+                            if let Some(acc) = total_acc {
+                                if cursor.last_total_tokens == Some(acc) {
+                                    continue;
+                                }
+                                cursor.last_total_tokens = Some(acc);
+                            }
+
+                            if let Some(last_usage) = payload.pointer("/info/last_token_usage") {
+                                let raw_input = last_usage
+                                    .get("input_tokens")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0);
+                                let cached = last_usage
+                                    .get("cached_input_tokens")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0);
+                                let uncached = raw_input.saturating_sub(cached);
+                                let output = last_usage
+                                    .get("output_tokens")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0);
+                                if uncached == 0 && cached == 0 && output == 0 {
+                                    continue;
+                                }
+                                let step_index = obj
+                                    .get("ordinal")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(cursor.step_seq);
+                                cursor.step_seq += 1;
+
+                                events.push(AdapterEvent::Step {
+                                    step: StepInput {
+                                        harness: "codex".to_string(),
+                                        session_id: session_id.clone(),
+                                        step_index,
+                                        created_at: ts_str,
+                                        status: "DONE".to_string(),
+                                        input_tokens: Some(uncached),
+                                        cache_read_tokens: Some(cached),
+                                        output_tokens: Some(output),
+                                    },
+                                    historical,
+                                });
+                            }
+                        }
+                    }
+
+                    if cursor.pending.len() > 4 * 1024 * 1024 {
+                        cursor.pending.clear();
+                        cursor.discarding = true;
+                    }
+                }
+                readable += 1;
+            }
+        }
+
+        self.last_file_count = readable;
+        events
+    }
+}

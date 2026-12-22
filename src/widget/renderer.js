@@ -618,11 +618,25 @@ import { spine } from "/vendor/spine-player.js";
           scheduleBlink();
         },
         error: (_inst, reason) => {
-          console.error("[ShittimWidget] Spine 加载失败:", reason);
+          console.error("[ShittimWidget] Spine 加载失败，自动降级为内置 2D 立绘:", reason);
+          if (snapshot?.expressionPack?.available) {
+            disposeSpine();
+            activeRenderMode = "sprite2d";
+            spineContainer.hidden = true;
+            sprite2dImg.hidden = false;
+            syncSprite2dImage();
+          }
         },
       });
     } catch (err) {
-      console.error("[ShittimWidget] 初始化 SpinePlayer 异常:", err);
+      console.error("[ShittimWidget] 初始化 SpinePlayer 异常，自动降级为内置 2D 立绘:", err);
+      if (snapshot?.expressionPack?.available) {
+        disposeSpine();
+        activeRenderMode = "sprite2d";
+        spineContainer.hidden = true;
+        sprite2dImg.hidden = false;
+        syncSprite2dImage();
+      }
     }
   }
 

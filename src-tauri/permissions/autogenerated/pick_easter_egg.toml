@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pick-easter-egg"
+description = "Enables the pick_easter_egg command without any pre-configured scope."
+commands.allow = ["pick_easter_egg"]
+
+[[permission]]
+identifier = "deny-pick-easter-egg"
+description = "Denies the pick_easter_egg command without any pre-configured scope."
+commands.deny = ["pick_easter_egg"]
