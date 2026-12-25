@@ -75,6 +75,10 @@ import { spine } from "/vendor/spine-player.js";
   let expressionTimer = null;
   let eyeControlDisabled = false;
   let webglRecoveryPending = false;
+  let spineMountSeq = 0;
+  let spineResizeHandler = null;
+  let lastCursorRel = null;
+  let cachedSpineRect = null;
 
   // 拖拽 / 抚摸 / 穿透命中 / 靠边弹窗避让
   let pointerState = null;
@@ -84,15 +88,37 @@ import { spine } from "/vendor/spine-player.js";
   let lastHit = null;
   let placementMetrics = null;
   let lastReportedAnchorKey = "";
+  let lastAvoidanceStyleKey = "";
   let popoverLayoutRaf = 0;
 
-  // WebAudio 双语语音播放管理器（带 playSeq 异步代次取消锁，防止切人时旧音频解码完串台播放）
+  // WebAudio 双语语音播放管理器（带 playSeq 异步代次取消锁与 16 条 LRU 内存封顶）
+  const VOICE_BUFFER_MAX_ENTRIES = 16;
   const VoiceAudio = {
     ctx: null,
     gain: null,
     buffers: new Map(),
     currentSource: null,
     playSeq: 0,
+
+    getCachedBuffer(url) {
+      const buf = this.buffers.get(url);
+      if (buf) {
+        // LRU 续热：命中后移到末尾
+        this.buffers.delete(url);
+        this.buffers.set(url, buf);
+      }
+      return buf;
+    },
+
+    putCachedBuffer(url, buf) {
+      this.buffers.delete(url);
+      this.buffers.set(url, buf);
+      while (this.buffers.size > VOICE_BUFFER_MAX_ENTRIES) {
+        const oldestKey = this.buffers.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.buffers.delete(oldestKey);
+      }
+    },
 
     ensureInit(volume) {
       if (!this.ctx) {
@@ -130,14 +156,14 @@ import { spine } from "/vendor/spine-player.js";
       const seq = ++this.playSeq;
       this.stopSourceOnly();
       try {
-        let buffer = this.buffers.get(url);
+        let buffer = this.getCachedBuffer(url);
         if (!buffer) {
           const resp = await fetch(url);
           if (!resp.ok || seq !== this.playSeq) return { played: false, durationMs: 0 };
           const arr = await resp.arrayBuffer();
           if (seq !== this.playSeq) return { played: false, durationMs: 0 };
           buffer = await this.ctx.decodeAudioData(arr);
-          this.buffers.set(url, buffer);
+          this.putCachedBuffer(url, buffer);
         }
         if (seq !== this.playSeq) return { played: false, durationMs: 0 };
         this.stopSourceOnly();
@@ -489,6 +515,7 @@ import { spine } from "/vendor/spine-player.js";
   }
 
   function syncStageDimensions() {
+    cachedSpineRect = null;
     const charW = Math.max(140, Math.min(360, Number(snapshot?.config?.scale) || 210));
     if (
       activeRenderMode === "sprite2d" &&
@@ -510,10 +537,13 @@ import { spine } from "/vendor/spine-player.js";
 
   function updatePopoverAvoidance() {
     popoverLayoutRaf = 0;
+    cachedSpineRect = null;
     const anchor = measureAnchorRect();
+    let anchorTopVal = "";
+    let anchorBottomVal = "";
     if (anchor) {
-      rootEl.style.setProperty("--anchor-top", `${anchor.y}px`);
-      rootEl.style.setProperty("--anchor-bottom", `${anchor.y + anchor.height}px`);
+      anchorTopVal = `${anchor.y}px`;
+      anchorBottomVal = `${anchor.y + anchor.height}px`;
       const anchorKey = `${anchor.x},${anchor.y},${anchor.width},${anchor.height}`;
       if (anchorKey !== lastReportedAnchorKey) {
         lastReportedAnchorKey = anchorKey;
@@ -539,11 +569,9 @@ import { spine } from "/vendor/spine-player.js";
       typeof placementMetrics?.spaceBottom === "number" ? placementMetrics.spaceBottom : 280;
     const needed = popH + 10;
     const side = spaceTop < needed && spaceBottom > spaceTop ? "bottom" : "top";
-    rootEl.dataset.popoverSide = side;
 
     const availVert = side === "bottom" ? Math.min(spaceBottom, 274) : Math.min(spaceTop, 274);
     const hudBodyMax = Math.round(Math.max(108, Math.min(204, availVert - 82)));
-    rootEl.style.setProperty("--hud-body-max-h", `${hudBodyMax}px`);
 
     const winW = Math.max(window.innerWidth || 0, placementMetrics?.windowWidth || 418);
     const workW = placementMetrics?.workWidth || winW;
@@ -564,11 +592,24 @@ import { spine } from "/vendor/spine-player.js";
     const maxWindowShift = Math.max(0, (winW - popW) / 2 - 18);
     shiftX = Math.max(-maxWindowShift, Math.min(maxWindowShift, shiftX));
     const roundedShift = Math.round(shiftX);
-    rootEl.style.setProperty("--popover-shift-x", `${roundedShift}px`);
 
     const sbW = !speechBubbleEl.hidden ? speechBubbleEl.offsetWidth || popW : popW;
     const maxTail = Math.max(0, sbW / 2 - 22);
     const tailShift = Math.round(Math.max(-maxTail, Math.min(maxTail, -roundedShift)));
+
+    const styleKey = `${anchorTopVal}|${anchorBottomVal}|${side}|${hudBodyMax}|${roundedShift}|${tailShift}`;
+    if (styleKey === lastAvoidanceStyleKey) {
+      return;
+    }
+    lastAvoidanceStyleKey = styleKey;
+
+    if (anchor) {
+      rootEl.style.setProperty("--anchor-top", anchorTopVal);
+      rootEl.style.setProperty("--anchor-bottom", anchorBottomVal);
+    }
+    rootEl.dataset.popoverSide = side;
+    rootEl.style.setProperty("--hud-body-max-h", `${hudBodyMax}px`);
+    rootEl.style.setProperty("--popover-shift-x", `${roundedShift}px`);
     rootEl.style.setProperty("--tail-shift-x", `${tailShift}px`);
 
     window.dispatchEvent(new CustomEvent("shittim-layout-changed"));
@@ -581,6 +622,8 @@ import { spine } from "/vendor/spine-player.js";
 
   // ==================== Spine 骨骼初始化、眼神追踪与表情 ====================
   function disposeSpine() {
+    // 递增代次号，使所有历史实例的异步回调与 webglcontextlost 监听器立即失活，杜绝主动释放时触发重挂载死循环
+    spineMountSeq += 1;
     clearTimeout(blinkTimer);
     clearTimeout(expressionTimer);
     blinkTimer = null;
@@ -588,12 +631,52 @@ import { spine } from "/vendor/spine-player.js";
     spineSkeleton = null;
     spineAnimState = null;
     boneRig = null;
-    if (spinePlayer && typeof spinePlayer.dispose === "function") {
-      try {
-        spinePlayer.dispose();
-      } catch (_) {}
-    }
+    cachedSpineRect = null;
+    webglRecoveryPending = false;
+
+    const oldPlayer = spinePlayer;
     spinePlayer = null;
+    if (oldPlayer) {
+      try {
+        if (oldPlayer.cancelId) clearTimeout(oldPlayer.cancelId);
+      } catch (_) {}
+      try {
+        if (typeof oldPlayer.stopRendering === "function") {
+          oldPlayer.stopRendering();
+        } else {
+          oldPlayer.stopRequestAnimationFrame = true;
+        }
+      } catch (_) {}
+      if (spineResizeHandler && window.onresize === spineResizeHandler) {
+        window.onresize = null;
+      }
+      spineResizeHandler = null;
+      try {
+        oldPlayer.sceneRenderer?.dispose?.();
+      } catch (_) {}
+      try {
+        oldPlayer.assetManager?.dispose?.();
+      } catch (_) {}
+      try {
+        if (Array.isArray(oldPlayer.context?.restorables)) {
+          oldPlayer.context.restorables.length = 0;
+        }
+      } catch (_) {}
+      try {
+        const gl = oldPlayer.context?.gl;
+        gl?.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+      } catch (_) {}
+      try {
+        const canvas = oldPlayer.canvas || spineContainer.querySelector("canvas");
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+      } catch (_) {}
+    } else if (spineResizeHandler && window.onresize === spineResizeHandler) {
+      window.onresize = null;
+      spineResizeHandler = null;
+    }
     spineContainer.innerHTML = "";
   }
 
@@ -619,7 +702,16 @@ import { spine } from "/vendor/spine-player.js";
     spineSkeleton.updateWorldTransform();
   }
 
-  function updateEyeLookAt(relX, relY) {
+  function getCachedSpineRect() {
+    if (cachedSpineRect) return cachedSpineRect;
+    const r = spineContainer.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      cachedSpineRect = r;
+    }
+    return r;
+  }
+
+  function applyEyeBonesFromCursor(relX, relY) {
     if (
       !boneRig ||
       !spineSkeleton ||
@@ -630,7 +722,8 @@ import { spine } from "/vendor/spine-player.js";
       return;
     }
     const { rightEye, leftEye, frontHead, backHead, base, eyeRotationRad } = boneRig;
-    const rect = spineContainer.getBoundingClientRect();
+    const rect = getCachedSpineRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const anchorX = rect.left + rect.width / 2;
     const anchorY = rect.top + rect.height * 0.22;
     const mx = relX - anchorX;
@@ -664,7 +757,11 @@ import { spine } from "/vendor/spine-player.js";
       backHead.x = base.bhx + bhD * Math.cos(angle);
       backHead.y = base.bhy - bhD * Math.sin(angle);
     }
-    spineSkeleton.updateWorldTransform();
+  }
+
+  function updateEyeLookAt(relX, relY) {
+    lastCursorRel = { x: relX, y: relY };
+    applyEyeBonesFromCursor(relX, relY);
   }
 
   function playSpineExpression(animName, durationMs = 2800) {
@@ -689,6 +786,7 @@ import { spine } from "/vendor/spine-player.js";
   function mountSpineCharacter(spec) {
     if (!spec) return;
     disposeSpine();
+    const mountSeq = spineMountSeq;
     activeCharacterId = spec.id;
     const token = snapshot?.assetToken || "";
     const qs = token ? `?t=${encodeURIComponent(token)}` : "";
@@ -710,6 +808,9 @@ import { spine } from "/vendor/spine-player.js";
           padBottom: "2%",
         },
         success: (instance) => {
+          if (mountSeq !== spineMountSeq || activeRenderMode !== "spine") {
+            return;
+          }
           instance.setAnimation(spec.idleAnimationName, true);
           spineSkeleton = instance.skeleton;
           spineAnimState = instance.animationState;
@@ -737,14 +838,30 @@ import { spine } from "/vendor/spine-player.js";
             },
           };
 
+          // 在 animationState.apply 后、updateWorldTransform 前注入缓存眼神坐标，既省掉额外矩阵计算又防止静止停止光标 IPC 后眼球回弹
+          const origApply = spineAnimState.apply.bind(spineAnimState);
+          spineAnimState.apply = (skeleton) => {
+            const res = origApply(skeleton);
+            if (skeleton === spineSkeleton && lastCursorRel) {
+              applyEyeBonesFromCursor(lastCursorRel.x, lastCursorRel.y);
+            }
+            return res;
+          };
+
           const canvas = spineContainer.querySelector("canvas");
           if (canvas) {
             canvas.addEventListener("webglcontextlost", (e) => {
+              if (mountSeq !== spineMountSeq || activeRenderMode !== "spine") {
+                return;
+              }
               e.preventDefault();
               if (!webglRecoveryPending) {
                 webglRecoveryPending = true;
                 setTimeout(() => {
                   webglRecoveryPending = false;
+                  if (mountSeq !== spineMountSeq || activeRenderMode !== "spine") {
+                    return;
+                  }
                   if (snapshot?.characterSpec) {
                     mountSpineCharacter(snapshot.characterSpec);
                   }
@@ -756,7 +873,7 @@ import { spine } from "/vendor/spine-player.js";
           const scheduleBlink = () => {
             const waitSec = Math.random() * 3 + 3.2;
             blinkTimer = setTimeout(() => {
-              if (!spineAnimState) return;
+              if (mountSeq !== spineMountSeq || !spineAnimState) return;
               if (!snapshot?.config?.reducedMotion) {
                 try {
                   spineAnimState.setAnimation(1, spec.eyeCloseAnimationName, false);
@@ -771,6 +888,7 @@ import { spine } from "/vendor/spine-player.js";
           scheduleBlink();
         },
         error: (_inst, reason) => {
+          if (mountSeq !== spineMountSeq) return;
           console.error("[ShittimWidget] Spine 加载失败，自动降级为内置 2D 立绘:", reason);
           if (snapshot?.expressionPack?.available) {
             disposeSpine();
@@ -781,6 +899,45 @@ import { spine } from "/vendor/spine-player.js";
           }
         },
       });
+
+      // 记录 SpinePlayer 挂载的全局 onresize 便于销毁时清理，防闭包泄漏
+      spineResizeHandler = window.onresize;
+
+      // showControls=false 时停用隐藏进度条每帧写 style.width，彻底消除 144Hz 强制重排与 DOM 变更风暴
+      if (spinePlayer?.timelineSlider) {
+        spinePlayer.timelineSlider.setValue = (p) => p;
+      }
+
+      // 高刷屏（120Hz/144Hz/240Hz）稳控 60–72 FPS 偶分频（12.5ms 阈值在 60Hz 恒 60fps、144Hz 恒 72fps，零卡顿且腰斩 GPU/DWM 合成开销）
+      if (spinePlayer && typeof spinePlayer.drawFrame === "function") {
+        const origDrawFrame = spinePlayer.drawFrame.bind(spinePlayer);
+        let lastDrawAt = 0;
+        const MIN_FRAME_INTERVAL_MS = 12.5;
+        spinePlayer.drawFrame = function (requestNextFrame) {
+          if (requestNextFrame === void 0) {
+            requestNextFrame = true;
+          }
+          if (requestNextFrame && !this.stopRequestAnimationFrame) {
+            requestAnimationFrame(() => this.drawFrame(true));
+          }
+          if (this.stopRequestAnimationFrame) {
+            return;
+          }
+          if (!this.loaded || requestNextFrame === false) {
+            lastDrawAt = performance.now();
+            return origDrawFrame(false);
+          }
+          if (document.hidden) {
+            return;
+          }
+          const now = performance.now();
+          if (lastDrawAt > 0 && now - lastDrawAt < MIN_FRAME_INTERVAL_MS) {
+            return;
+          }
+          lastDrawAt = now;
+          return origDrawFrame(false);
+        };
+      }
     } catch (err) {
       console.error("[ShittimWidget] 初始化 SpinePlayer 异常，自动降级为内置 2D 立绘:", err);
       if (snapshot?.expressionPack?.available) {
@@ -847,7 +1004,6 @@ import { spine } from "/vendor/spine-player.js";
 
   async function handleCharacterSpeakClick() {
     if (!snapshot?.characterSpec) return;
-    const cfg = snapshot.config || {};
 
     // 多开 Harness 时点击角色按概率触发多开专属语音与彩蛋台词（含普拉娜 065/067/066/068）
     if ((snapshot.harnesses?.running?.length || 0) >= 2) {
@@ -1140,6 +1296,9 @@ import { spine } from "/vendor/spine-player.js";
 
     // 顶部 3 页 HUD 面板显隐
     setBubbleVisible(!bubbleClosed && Boolean(cfg.bubbleEnabled));
+    if (bubbleClosed && !toastData) {
+      return;
+    }
     $("hudBadge").textContent = spec?.englishName || "A.R.O.N.A";
     $("hudPageNum").textContent = `${PAGES.indexOf(selectedPage) + 1}/${PAGES.length}`;
 
@@ -1477,7 +1636,10 @@ import { spine } from "/vendor/spine-player.js";
     layoutObserver.observe(bubbleEl);
     layoutObserver.observe(speechBubbleEl);
   }
-  window.addEventListener("resize", () => schedulePopoverAvoidance());
+  window.addEventListener("resize", () => {
+    cachedSpineRect = null;
+    schedulePopoverAvoidance();
+  });
 
   // 透明窗口精准穿透命中检测
   window.addEventListener("mousemove", (e) => {
@@ -1506,6 +1668,12 @@ import { spine } from "/vendor/spine-player.js";
 
     if (snapshot && (!next.config.voiceEnabled || next.config.voiceVolume === 0)) {
       VoiceAudio.stop();
+    }
+    if (!next.config?.eyeTrackingEnabled || next.config?.reducedMotion) {
+      if (lastCursorRel) {
+        lastCursorRel = null;
+        resetEyeBones();
+      }
     }
     snapshot = next;
     if (next.placement) {

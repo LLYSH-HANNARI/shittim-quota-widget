@@ -1,7 +1,6 @@
 use crate::runtime::paths::{is_pid_alive, spawn_detached, user_data_dir, widget_config_path};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::thread;
@@ -38,6 +37,7 @@ pub struct HarnessProbeSnapshot {
 }
 
 /// 将进程可执行文件名映射为标准 Harness ID（严格白名单，排除后台沙箱/代理子进程）
+#[cfg(test)]
 pub fn classify_process_name(exe_name: &str) -> Option<&'static str> {
     let lower = exe_name.trim().to_ascii_lowercase();
     let stem = lower.strip_suffix(".exe").unwrap_or(&lower);
@@ -49,15 +49,43 @@ pub fn classify_process_name(exe_name: &str) -> Option<&'static str> {
     }
 }
 
+/// 零堆分配 UTF-16 白名单分类（直接对 PROCESSENTRY32W.szExeFile 栈上 ASCII 小写匹配）
 #[cfg(windows)]
-fn wide_to_string(buf: &[u16]) -> String {
-    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    String::from_utf16_lossy(&buf[..len])
+fn classify_process_name_wide(buf: &[u16]) -> Option<&'static str> {
+    let mut end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let mut start = 0usize;
+    while start < end && buf[start] <= 0x20 {
+        start += 1;
+    }
+    while end > start && buf[end - 1] <= 0x20 {
+        end -= 1;
+    }
+    let slice = &buf[start..end];
+    // 白名单最长项 "deepseek harness.exe" 仅 20 字节，超出必不匹配
+    if slice.is_empty() || slice.len() > 24 {
+        return None;
+    }
+    let mut ascii = [0u8; 24];
+    for (i, &ch) in slice.iter().enumerate() {
+        if ch > 0x7f {
+            return None;
+        }
+        ascii[i] = (ch as u8).to_ascii_lowercase();
+    }
+    let mut len = slice.len();
+    if len >= 4 && &ascii[len - 4..len] == b".exe" {
+        len -= 4;
+    }
+    match &ascii[..len] {
+        b"antigravity" | b"antigravity ide" => Some("antigravity"),
+        b"codex" | b"chatgpt" | b"chatgpt-desktop" => Some("codex"),
+        b"deepseek harness" | b"deepseek-harness" | b"dsh" | b"dsh-desktop" => Some("deepseek"),
+        _ => None,
+    }
 }
 
 #[cfg(windows)]
 pub fn probe_harnesses() -> HarnessProbeSnapshot {
-    use std::collections::HashMap;
     use std::mem::size_of;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE, RECT};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -68,20 +96,33 @@ pub fn probe_harnesses() -> HarnessProbeSnapshot {
         GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
     };
 
-    let mut running_set: BTreeSet<String> = BTreeSet::new();
-    let mut pid_to_harness: HashMap<u32, &'static str> = HashMap::new();
-
     unsafe {
+        // 前置获取前台窗口与 PID，遍历进程快照时直接 O(1) 命中，免除 HashMap/Vec 临时分配
+        let fg_hwnd = GetForegroundWindow();
+        let mut fg_pid_cand: u32 = 0;
+        if !fg_hwnd.is_null() {
+            GetWindowThreadProcessId(fg_hwnd, &mut fg_pid_cand);
+        }
+
+        let mut running_mask: u8 = 0;
+        let mut fg_matched: Option<&'static str> = None;
+
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snap != INVALID_HANDLE_VALUE && !snap.is_null() {
             let mut entry: PROCESSENTRY32W = std::mem::zeroed();
             entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
             if Process32FirstW(snap, &mut entry) != 0 {
                 loop {
-                    let name = wide_to_string(&entry.szExeFile);
-                    if let Some(harness) = classify_process_name(&name) {
-                        running_set.insert(harness.to_string());
-                        pid_to_harness.insert(entry.th32ProcessID, harness);
+                    if let Some(harness) = classify_process_name_wide(&entry.szExeFile) {
+                        match harness {
+                            "antigravity" => running_mask |= 1,
+                            "codex" => running_mask |= 2,
+                            "deepseek" => running_mask |= 4,
+                            _ => {}
+                        }
+                        if fg_pid_cand != 0 && entry.th32ProcessID == fg_pid_cand {
+                            fg_matched = Some(harness);
+                        }
                     }
                     if Process32NextW(snap, &mut entry) == 0 {
                         break;
@@ -91,33 +132,39 @@ pub fn probe_harnesses() -> HarnessProbeSnapshot {
             CloseHandle(snap);
         }
 
+        let mut running = Vec::with_capacity(3);
+        if (running_mask & 1) != 0 {
+            running.push("antigravity".to_string());
+        }
+        if (running_mask & 2) != 0 {
+            running.push("codex".to_string());
+        }
+        if (running_mask & 4) != 0 {
+            running.push("deepseek".to_string());
+        }
+
         let mut fg_harness = None;
         let mut fg_pid = None;
         let mut fg_bounds = None;
 
-        let hwnd = GetForegroundWindow();
-        if !hwnd.is_null() {
-            let mut pid: u32 = 0;
-            GetWindowThreadProcessId(hwnd, &mut pid);
-            if let Some(&h) = pid_to_harness.get(&pid) {
-                fg_harness = Some(h.to_string());
-                fg_pid = Some(pid);
-                let mut rect: RECT = std::mem::zeroed();
-                if GetWindowRect(hwnd, &mut rect) != 0 {
-                    let minimized = IsIconic(hwnd) != 0;
-                    fg_bounds = Some(WindowBounds {
-                        x: rect.left,
-                        y: rect.top,
-                        width: (rect.right - rect.left).max(0),
-                        height: (rect.bottom - rect.top).max(0),
-                        minimized,
-                    });
-                }
+        if let Some(h) = fg_matched {
+            fg_harness = Some(h.to_string());
+            fg_pid = Some(fg_pid_cand);
+            let mut rect: RECT = std::mem::zeroed();
+            if !fg_hwnd.is_null() && GetWindowRect(fg_hwnd, &mut rect) != 0 {
+                let minimized = IsIconic(fg_hwnd) != 0;
+                fg_bounds = Some(WindowBounds {
+                    x: rect.left,
+                    y: rect.top,
+                    width: (rect.right - rect.left).max(0),
+                    height: (rect.bottom - rect.top).max(0),
+                    minimized,
+                });
             }
         }
 
         HarnessProbeSnapshot {
-            running: running_set.into_iter().collect(),
+            running,
             foreground_harness: fg_harness,
             foreground_pid: fg_pid,
             foreground_bounds: fg_bounds,
@@ -481,10 +528,11 @@ pub fn run_watch_harnesses(interval_secs: u64) -> Result<()> {
                 .running
                 .iter()
                 .any(|h| prefs.targets.iter().any(|t| t == h));
-            if any_target && !is_widget_app_running() {
-                if spawn_detached(&cur_exe, &["--from-watcher"]).is_ok() {
-                    last_launch = Instant::now();
-                }
+            if any_target
+                && !is_widget_app_running()
+                && spawn_detached(&cur_exe, &["--from-watcher"]).is_ok()
+            {
+                last_launch = Instant::now();
             }
         }
         thread::sleep(poll);

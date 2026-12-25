@@ -694,7 +694,7 @@ impl SyncCdpClient {
                 "awaitPromise": true
             }
         });
-        self.ws.send(Message::Text(payload.to_string().into()))?;
+        self.ws.send(Message::Text(payload.to_string()))?;
 
         // 跳过异步事件消息，等待匹配 call_id 的响应
         for _ in 0..64 {

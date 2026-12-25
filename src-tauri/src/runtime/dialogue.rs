@@ -185,6 +185,7 @@ pub struct MultiHarnessEasterEgg {
 }
 
 impl MultiHarnessEasterEgg {
+    #[allow(clippy::too_many_arguments)]
     pub fn evaluate(
         &mut self,
         running_harnesses: &[String],

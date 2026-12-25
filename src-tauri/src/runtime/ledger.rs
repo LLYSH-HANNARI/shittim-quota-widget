@@ -36,6 +36,8 @@ pub struct LedgerRecord {
     pub status: String,
     pub kind: String,
     pub quality: String,
+    #[serde(skip)]
+    pub(crate) ts_ms: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -186,12 +188,153 @@ fn make_record(step: &StepInput, previous: Option<&LedgerRecord>) -> Option<Ledg
         status: "DONE".to_string(),
         kind: "model-step".to_string(),
         quality: "observed".to_string(),
+        ts_ms: final_ts_ms,
     })
 }
+
+/// 就地校验并规范化从磁盘反序列化的单条记录（与 make_record 规则完全等价，避免构造 StepInput 与重复克隆）
+fn validate_loaded_record(mut rec: LedgerRecord) -> Option<LedgerRecord> {
+    if rec.status != "DONE" || rec.session_id.is_empty() || rec.session_id.len() > 256 {
+        return None;
+    }
+    let expected_id = format!("{}:{}", rec.session_id, rec.step_index);
+    if rec.id != expected_id {
+        return None;
+    }
+    if rec.tokens.input.is_none() && rec.tokens.cache.is_none() && rec.tokens.output.is_none() {
+        return None;
+    }
+    let ts_ms = parse_ts_ms(rec.timestamp.trim())?;
+    rec.harness = normalize_harness(&rec.harness);
+    rec.tokens.total = match (rec.tokens.input, rec.tokens.cache, rec.tokens.output) {
+        (Some(i), Some(c), Some(o)) => i.checked_add(c).and_then(|s| s.checked_add(o)),
+        _ => None,
+    };
+    rec.date = local_date_from_ms(ts_ms);
+    rec.kind = "model-step".to_string();
+    rec.quality = "observed".to_string();
+    rec.ts_ms = ts_ms;
+    Some(rec)
+}
+
+#[derive(Default)]
+struct OptSum {
+    count: usize,
+    poisoned: bool,
+    sum: u64,
+}
+
+impl OptSum {
+    #[inline]
+    fn add(&mut self, v: Option<u64>) {
+        self.count += 1;
+        if self.poisoned {
+            return;
+        }
+        match v.and_then(|x| self.sum.checked_add(x)) {
+            Some(next) => self.sum = next,
+            None => self.poisoned = true,
+        }
+    }
+
+    #[inline]
+    fn finish(&self) -> Option<u64> {
+        if self.count == 0 || self.poisoned {
+            None
+        } else {
+            Some(self.sum)
+        }
+    }
+}
+
+#[derive(Default)]
+struct TokenAcc {
+    prompt: OptSum,
+    cache: OptSum,
+    output: OptSum,
+    total: OptSum,
+    steps: usize,
+}
+
+impl TokenAcc {
+    #[inline]
+    fn push(&mut self, t: &RecordTokens) {
+        self.steps += 1;
+        self.prompt.add(t.input);
+        self.cache.add(t.cache);
+        self.output.add(t.output);
+        self.total.add(t.total);
+    }
+
+    fn finish(&self) -> AggregatedTokens {
+        AggregatedTokens {
+            prompt: self.prompt.finish(),
+            cache: self.cache.finish(),
+            output: self.output.finish(),
+            total: self.total.finish(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct BucketAcc<'a> {
+    today: TokenAcc,
+    week: TokenAcc,
+    month: TokenAcc,
+    latest: Option<&'a LedgerRecord>,
+}
+
+impl<'a> BucketAcc<'a> {
+    #[inline]
+    fn push(&mut self, r: &'a LedgerRecord, date: &str, week_start_ms: i64, month_start_ms: i64) {
+        if r.date == date {
+            self.today.push(&r.tokens);
+        }
+        if r.ts_ms >= week_start_ms {
+            self.week.push(&r.tokens);
+        }
+        if r.ts_ms >= month_start_ms {
+            self.month.push(&r.tokens);
+        }
+        if self
+            .latest
+            .map(|prev| r.timestamp > prev.timestamp)
+            .unwrap_or(true)
+        {
+            self.latest = Some(r);
+        }
+    }
+
+    fn into_summary(self, date: &str) -> BucketSummary {
+        let today_tokens = self.today.finish();
+        let week_tokens = self.week.finish();
+        let month_tokens = self.month.finish();
+        BucketSummary {
+            date: date.to_string(),
+            today_cost: calculate_estimated_cost(&today_tokens),
+            today_cache_hit_rate: calculate_cache_hit_rate(&today_tokens),
+            today_tokens,
+            today_steps: self.today.steps,
+            week_cost: calculate_estimated_cost(&week_tokens),
+            week_cache_hit_rate: calculate_cache_hit_rate(&week_tokens),
+            week_tokens,
+            week_steps: self.week.steps,
+            month_cost: calculate_estimated_cost(&month_tokens),
+            month_cache_hit_rate: calculate_cache_hit_rate(&month_tokens),
+            month_tokens,
+            month_steps: self.month.steps,
+            latest: self.latest.cloned(),
+        }
+    }
+}
+
+type SnapshotCacheKey = (u64, String, i64, i64);
 
 pub struct UsageLedger {
     storage_path: Option<PathBuf>,
     records: HashMap<String, LedgerRecord>,
+    revision: u64,
+    cached_snapshot: Option<(SnapshotCacheKey, LedgerSnapshot)>,
 }
 
 impl UsageLedger {
@@ -199,27 +342,24 @@ impl UsageLedger {
         let mut records = HashMap::new();
         if let Some(ref p) = storage_path {
             if let Ok(raw) = fs::read_to_string(p) {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                // 两级加载：优先强类型直反序列化（避免 3MB Value DOM 树峰值内存）；遇单条损坏时回退逐行容错恢复
+                if let Ok(disk) = serde_json::from_str::<LedgerDiskFile>(&raw) {
+                    records.reserve(disk.records.len());
+                    for rec in disk.records {
+                        if let Some(valid) = validate_loaded_record(rec) {
+                            records.insert(valid.id.clone(), valid);
+                        }
+                    }
+                } else if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
                     if let Some(arr) = val.get("records").and_then(|v| v.as_array()) {
+                        records.reserve(arr.len());
                         for row in arr {
                             let Ok(rec) = serde_json::from_value::<LedgerRecord>(row.clone())
                             else {
                                 continue;
                             };
-                            let step = StepInput {
-                                harness: rec.harness.clone(),
-                                session_id: rec.session_id.clone(),
-                                step_index: rec.step_index,
-                                created_at: rec.timestamp.clone(),
-                                status: rec.status.clone(),
-                                input_tokens: rec.tokens.input,
-                                cache_read_tokens: rec.tokens.cache,
-                                output_tokens: rec.tokens.output,
-                            };
-                            if let Some(valid) = make_record(&step, None) {
-                                if valid.id == rec.id {
-                                    records.insert(valid.id.clone(), valid);
-                                }
+                            if let Some(valid) = validate_loaded_record(rec) {
+                                records.insert(valid.id.clone(), valid);
                             }
                         }
                     }
@@ -229,6 +369,8 @@ impl UsageLedger {
         Self {
             storage_path,
             records,
+            revision: 0,
+            cached_snapshot: None,
         }
     }
 
@@ -242,6 +384,8 @@ impl UsageLedger {
             }
         }
         self.records.insert(next.id.clone(), next.clone());
+        self.revision = self.revision.wrapping_add(1);
+        self.cached_snapshot = None;
         Some(next)
     }
 
@@ -253,14 +397,14 @@ impl UsageLedger {
         let rows: Vec<LedgerRecord> = self
             .records
             .values()
-            .filter(|r| parse_ts_ms(&r.timestamp).unwrap_or(0) >= cutoff)
+            .filter(|r| r.ts_ms >= cutoff)
             .cloned()
             .collect();
         let file = LedgerDiskFile {
             schema_version: 3,
             records: rows,
         };
-        if let Ok(text) = serde_json::to_string_pretty(&file) {
+        if let Ok(text) = serde_json::to_string(&file) {
             let _ = write_text_atomic(path, &text);
         }
     }
@@ -269,77 +413,7 @@ impl UsageLedger {
         self.save_at(Utc::now().timestamp_millis());
     }
 
-    fn aggregate_tokens(rows: &[&LedgerRecord]) -> AggregatedTokens {
-        let sum_opt = |f: fn(&RecordTokens) -> Option<u64>| -> Option<u64> {
-            if rows.is_empty() {
-                return None;
-            }
-            let mut acc: u64 = 0;
-            for r in rows {
-                let v = f(&r.tokens)?;
-                acc = acc.checked_add(v)?;
-            }
-            Some(acc)
-        };
-        AggregatedTokens {
-            prompt: sum_opt(|t| t.input),
-            cache: sum_opt(|t| t.cache),
-            output: sum_opt(|t| t.output),
-            total: sum_opt(|t| t.total),
-        }
-    }
-
-    fn build_bucket_summary(
-        all_rows: &[&LedgerRecord],
-        date: &str,
-        week_start_ms: i64,
-        month_start_ms: i64,
-    ) -> BucketSummary {
-        let today_rows: Vec<&LedgerRecord> = all_rows
-            .iter()
-            .copied()
-            .filter(|r| r.date == date)
-            .collect();
-        let week_rows: Vec<&LedgerRecord> = all_rows
-            .iter()
-            .copied()
-            .filter(|r| parse_ts_ms(&r.timestamp).unwrap_or(0) >= week_start_ms)
-            .collect();
-        let month_rows: Vec<&LedgerRecord> = all_rows
-            .iter()
-            .copied()
-            .filter(|r| parse_ts_ms(&r.timestamp).unwrap_or(0) >= month_start_ms)
-            .collect();
-
-        let latest = all_rows
-            .iter()
-            .copied()
-            .max_by(|a, b| a.timestamp.cmp(&b.timestamp))
-            .cloned();
-
-        let today_tokens = Self::aggregate_tokens(&today_rows);
-        let week_tokens = Self::aggregate_tokens(&week_rows);
-        let month_tokens = Self::aggregate_tokens(&month_rows);
-
-        BucketSummary {
-            date: date.to_string(),
-            today_cost: calculate_estimated_cost(&today_tokens),
-            today_cache_hit_rate: calculate_cache_hit_rate(&today_tokens),
-            today_tokens,
-            today_steps: today_rows.len(),
-            week_cost: calculate_estimated_cost(&week_tokens),
-            week_cache_hit_rate: calculate_cache_hit_rate(&week_tokens),
-            week_tokens,
-            week_steps: week_rows.len(),
-            month_cost: calculate_estimated_cost(&month_tokens),
-            month_cache_hit_rate: calculate_cache_hit_rate(&month_tokens),
-            month_tokens,
-            month_steps: month_rows.len(),
-            latest,
-        }
-    }
-
-    pub fn snapshot_at(&self, now_local: DateTime<Local>) -> LedgerSnapshot {
+    fn compute_window_bounds(now_local: DateTime<Local>) -> (String, i64, i64) {
         let date = now_local.format("%Y-%m-%d").to_string();
         let weekday_offset = now_local.weekday().num_days_from_monday() as i64;
         let today_midnight = Local
@@ -352,27 +426,60 @@ impl UsageLedger {
             .earliest()
             .unwrap_or(now_local)
             .timestamp_millis();
-
-        let all_rows: Vec<&LedgerRecord> = self.records.values().collect();
-        let total = Self::build_bucket_summary(&all_rows, &date, week_start_ms, month_start_ms);
-
-        let mut by_harness = HashMap::new();
-        for &h in VALID_HARNESSES {
-            let h_rows: Vec<&LedgerRecord> = all_rows
-                .iter()
-                .copied()
-                .filter(|r| normalize_harness(&r.harness) == h)
-                .collect();
-            by_harness.insert(
-                h.to_string(),
-                Self::build_bucket_summary(&h_rows, &date, week_start_ms, month_start_ms),
-            );
-        }
-
-        LedgerSnapshot { total, by_harness }
+        (date, week_start_ms, month_start_ms)
     }
 
-    pub fn get_snapshot(&self) -> LedgerSnapshot {
-        self.snapshot_at(Local::now())
+    fn build_snapshot_for_bounds(
+        &self,
+        date: &str,
+        week_start_ms: i64,
+        month_start_ms: i64,
+    ) -> LedgerSnapshot {
+        let mut total_acc = BucketAcc::default();
+        let mut agy_acc = BucketAcc::default();
+        let mut codex_acc = BucketAcc::default();
+        let mut dsh_acc = BucketAcc::default();
+
+        // 单遍聚合 total + 三端分桶，复用预解析的 ts_ms，零中间 Vec 与零 RFC3339 重复解析
+        for r in self.records.values() {
+            total_acc.push(r, date, week_start_ms, month_start_ms);
+            match r.harness.as_str() {
+                "codex" => codex_acc.push(r, date, week_start_ms, month_start_ms),
+                "deepseek" => dsh_acc.push(r, date, week_start_ms, month_start_ms),
+                _ => agy_acc.push(r, date, week_start_ms, month_start_ms),
+            }
+        }
+
+        let mut by_harness = HashMap::with_capacity(VALID_HARNESSES.len());
+        by_harness.insert("antigravity".to_string(), agy_acc.into_summary(date));
+        by_harness.insert("codex".to_string(), codex_acc.into_summary(date));
+        by_harness.insert("deepseek".to_string(), dsh_acc.into_summary(date));
+
+        LedgerSnapshot {
+            total: total_acc.into_summary(date),
+            by_harness,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn snapshot_at(&self, now_local: DateTime<Local>) -> LedgerSnapshot {
+        let (date, week_start_ms, month_start_ms) = Self::compute_window_bounds(now_local);
+        self.build_snapshot_for_bounds(&date, week_start_ms, month_start_ms)
+    }
+
+    pub fn get_snapshot_cached(&mut self) -> LedgerSnapshot {
+        let (date, week_start_ms, month_start_ms) = Self::compute_window_bounds(Local::now());
+        if let Some((ref key, ref snap)) = self.cached_snapshot {
+            if key.0 == self.revision
+                && key.1 == date
+                && key.2 == week_start_ms
+                && key.3 == month_start_ms
+            {
+                return snap.clone();
+            }
+        }
+        let snap = self.build_snapshot_for_bounds(&date, week_start_ms, month_start_ms);
+        self.cached_snapshot = Some(((self.revision, date, week_start_ms, month_start_ms), snap.clone()));
+        snap
     }
 }

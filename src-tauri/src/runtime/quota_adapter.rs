@@ -28,6 +28,21 @@ pub struct QuotaWindowSnapshot {
     pub models: Vec<serde_json::Value>,
 }
 
+impl QuotaWindowSnapshot {
+    /// 比较对前端展示与状态机有意义的业务字段（忽略纯心跳时间戳 observed_at / fetched_at）
+    pub fn same_business_state(&self, other: &Self) -> bool {
+        self.five_hour == other.five_hour
+            && self.weekly == other.weekly
+            && self.online == other.online
+            && self.cached == other.cached
+            && self.stale == other.stale
+            && self.source == other.source
+            && self.source_name == other.source_name
+            && self.model1_label == other.model1_label
+            && self.model2_label == other.model2_label
+    }
+}
+
 impl Default for QuotaWindowSnapshot {
     fn default() -> Self {
         Self {

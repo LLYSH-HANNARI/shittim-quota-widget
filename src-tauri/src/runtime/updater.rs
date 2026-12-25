@@ -142,17 +142,47 @@ pub fn apply_mirror(mirror_prefix: &str, raw_url: &str) -> String {
     }
 }
 
+type CachedUpdateState = Option<(PathBuf, Option<(u64, u128)>, UpdateState)>;
+static UPDATE_STATE_CACHE: std::sync::OnceLock<std::sync::Mutex<CachedUpdateState>> =
+    std::sync::OnceLock::new();
+
 pub fn read_update_state() -> UpdateState {
     let Ok(root) = standalone_app_root() else {
         return UpdateState::default();
     };
     let path = root.join("state.json");
-    let Ok(raw) = fs::read_to_string(path) else {
-        return UpdateState::default();
+    let stamp = fs::metadata(&path).ok().map(|m| {
+        let mtime = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        (m.len(), mtime)
+    });
+
+    let cache_mutex = UPDATE_STATE_CACHE.get_or_init(|| std::sync::Mutex::new(None));
+    if let Ok(guard) = cache_mutex.lock() {
+        if let Some((ref cached_path, cached_stamp, ref cached_state)) = *guard {
+            if cached_path == &path && cached_stamp == stamp {
+                return cached_state.clone();
+            }
+        }
+    }
+
+    let state = match fs::read_to_string(&path) {
+        Ok(raw) => {
+            let mut s = serde_json::from_str::<UpdateState>(&raw).unwrap_or_default();
+            s.version = APP_VERSION.to_string();
+            s.shell_version = SHELL_VERSION;
+            s
+        }
+        Err(_) => UpdateState::default(),
     };
-    let mut state = serde_json::from_str::<UpdateState>(&raw).unwrap_or_default();
-    state.version = APP_VERSION.to_string();
-    state.shell_version = SHELL_VERSION;
+
+    if let Ok(mut guard) = cache_mutex.lock() {
+        *guard = Some((path, stamp, state.clone()));
+    }
     state
 }
 
@@ -161,7 +191,13 @@ pub fn write_update_state(state: &UpdateState) -> Result<()> {
     fs::create_dir_all(&root)?;
     let path = root.join("state.json");
     let content = serde_json::to_string_pretty(state)?;
-    write_text_atomic(&path, &content)
+    write_text_atomic(&path, &content)?;
+    if let Some(cache_mutex) = UPDATE_STATE_CACHE.get() {
+        if let Ok(mut guard) = cache_mutex.lock() {
+            *guard = None;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(windows)]

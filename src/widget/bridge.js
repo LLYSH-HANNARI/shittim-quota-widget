@@ -76,11 +76,12 @@
     for (const el of nodes) {
       if (el.hidden) continue;
       const cs = window.getComputedStyle(el);
+      const isOpeningPopover = el.dataset.open === "true";
       if (
         cs.display === "none" ||
         cs.visibility === "hidden" ||
         cs.pointerEvents === "none" ||
-        parseFloat(cs.opacity || "1") <= 0.05
+        (!isOpeningPopover && parseFloat(cs.opacity || "1") <= 0.05)
       ) {
         continue;
       }
@@ -147,22 +148,32 @@
     const root = document.getElementById("widgetRoot") || document.body;
     if (!root) return;
 
+    // 仅观察根节点与可见交互元素自身属性，禁止 subtree 监听 #spineContainer 内部高频 DOM 变更
     const mo = new MutationObserver(schedulePushHitRects);
-    mo.observe(root, {
+    const attrOpts = {
       attributes: true,
-      subtree: true,
       attributeFilter: ["class", "style", "hidden", "data-popover-side", "data-open"],
+    };
+    mo.observe(root, attrOpts);
+
+    const interactiveNodes = document.querySelectorAll(".interactive");
+    interactiveNodes.forEach((el) => {
+      mo.observe(el, attrOpts);
+      el.addEventListener("transitionend", schedulePushHitRects);
+      el.addEventListener("transitioncancel", schedulePushHitRects);
     });
 
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(schedulePushHitRects);
       ro.observe(root);
-      document.querySelectorAll(".interactive").forEach((el) => ro.observe(el));
+      interactiveNodes.forEach((el) => ro.observe(el));
     }
 
     window.addEventListener("resize", schedulePushHitRects);
     window.addEventListener("shittim-layout-changed", schedulePushHitRects);
-    setInterval(pushHitRectsNow, 450);
+    setInterval(() => {
+      if (!document.hidden) pushHitRectsNow();
+    }, 2000);
     schedulePushHitRects();
   }
 

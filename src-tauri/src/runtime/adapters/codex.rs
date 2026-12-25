@@ -136,7 +136,7 @@ impl CodexAdapter {
         }
     }
 
-    fn walk_sessions(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u128)>) {
+    fn walk_sessions(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64, u128)>) {
         if depth > 4 {
             return;
         }
@@ -144,10 +144,13 @@ impl CodexAdapter {
             return;
         };
         for ent in entries.flatten() {
+            let Ok(ft) = ent.file_type() else {
+                continue;
+            };
             let path = ent.path();
-            if path.is_dir() {
+            if ft.is_dir() {
                 Self::walk_sessions(&path, depth + 1, out);
-            } else if path.is_file()
+            } else if ft.is_file()
                 && path
                     .extension()
                     .and_then(|s| s.to_str())
@@ -161,49 +164,46 @@ impl CodexAdapter {
                         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                         .map(|d| d.as_millis())
                         .unwrap_or(0);
-                    out.push((path, mtime));
+                    out.push((path, meta.len(), mtime));
                 }
             }
         }
     }
 
-    pub fn files(&self) -> Vec<PathBuf> {
+    fn files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
         if let Some(ref f) = self.explicit_file {
-            return if f.exists() {
-                vec![f.clone()]
-            } else {
-                Vec::new()
+            return match fs::metadata(f) {
+                Ok(meta) if meta.is_file() => {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    vec![(f.clone(), meta.len(), mtime)]
+                }
+                _ => Vec::new(),
             };
         }
         let mut found = Vec::new();
         Self::walk_sessions(&self.codex_dir.join("sessions"), 0, &mut found);
-        found.sort_by(|a, b| b.1.cmp(&a.1));
-        found.into_iter().take(32).map(|(p, _)| p).collect()
+        found.sort_by_key(|a| std::cmp::Reverse(a.2));
+        found.truncate(32);
+        found
     }
 
     pub fn scan(&mut self) -> Vec<AdapterEvent> {
-        let files = self.files();
-        let active: HashSet<PathBuf> = files.iter().cloned().collect();
+        let files = self.files_with_meta();
+        let active: HashSet<PathBuf> = files.iter().map(|(p, _, _)| p.clone()).collect();
         self.cursors.retain(|k, _| active.contains(k));
 
         let mut events = Vec::new();
         let mut readable = 0usize;
         let mut latest_quota_ts = self.quota_snapshot.fetched_at.unwrap_or(0);
+        let mut chunk: Option<Vec<u8>> = None;
 
-        for file in files {
-            let Ok(meta) = fs::metadata(&file) else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let file_size = meta.len();
-            let file_mtime_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
+        for (file, file_size, mtime_u128) in files {
+            let file_mtime_ms = mtime_u128 as i64;
 
             let cursor = self
                 .cursors
@@ -226,6 +226,11 @@ impl CodexAdapter {
                 cursor.discarding = false;
             }
 
+            if file_size <= cursor.offset {
+                readable += 1;
+                continue;
+            }
+
             let stem = file
                 .file_stem()
                 .and_then(|s| s.to_str())
@@ -234,16 +239,16 @@ impl CodexAdapter {
 
             if let Ok(mut fh) = File::open(&file) {
                 let mut budget: usize = 8 * 1024 * 1024;
-                let mut chunk = vec![0u8; 262_144];
+                let buf = chunk.get_or_insert_with(|| vec![0u8; 262_144]);
 
                 while cursor.offset < file_size && budget > 0 {
                     let want = ((file_size - cursor.offset) as usize)
-                        .min(chunk.len())
+                        .min(buf.len())
                         .min(budget);
                     if fh.seek(SeekFrom::Start(cursor.offset)).is_err() {
                         break;
                     }
-                    let Ok(n) = fh.read(&mut chunk[..want]) else {
+                    let Ok(n) = fh.read(&mut buf[..want]) else {
                         break;
                     };
                     if n == 0 {
@@ -251,11 +256,16 @@ impl CodexAdapter {
                     }
                     cursor.offset += n as u64;
                     budget -= n;
-                    cursor.pending.extend_from_slice(&chunk[..n]);
+                    cursor.pending.extend_from_slice(&buf[..n]);
 
-                    while let Some(pos) = cursor.pending.iter().position(|&b| b == b'\n') {
-                        let line: Vec<u8> = cursor.pending.drain(..=pos).collect();
-                        let line = &line[..line.len() - 1];
+                    let mut start = 0usize;
+                    while let Some(rel_pos) = cursor.pending[start..].iter().position(|&b| b == b'\n')
+                    {
+                        let nl = start + rel_pos;
+                        let line = &cursor.pending[start..nl];
+                        let remaining_after = (cursor.pending.len() - (nl + 1)) as u64;
+                        start = nl + 1;
+
                         if cursor.discarding {
                             cursor.discarding = false;
                             continue;
@@ -283,8 +293,7 @@ impl CodexAdapter {
                             continue;
                         };
                         let historical =
-                            cursor.offset.saturating_sub(cursor.pending.len() as u64)
-                                <= cursor.baseline_size;
+                            cursor.offset.saturating_sub(remaining_after) <= cursor.baseline_size;
                         let ptype = payload.get("type").and_then(|v| v.as_str()).unwrap_or("");
 
                         if ptype == "task_started" {
@@ -389,6 +398,9 @@ impl CodexAdapter {
                         }
                     }
 
+                    if start > 0 {
+                        cursor.pending.drain(..start);
+                    }
                     if cursor.pending.len() > 4 * 1024 * 1024 {
                         cursor.pending.clear();
                         cursor.discarding = true;

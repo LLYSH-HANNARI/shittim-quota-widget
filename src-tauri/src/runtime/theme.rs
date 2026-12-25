@@ -77,24 +77,22 @@ pub fn read_antigravity_theme(
         .map(PathBuf::from)
         .or_else(|| user_data_dir().ok());
 
+    // 仅读取并解析一次 ~/.gemini/config/config.json，同时供 shittim-chest 开关和 userSettings.themeMode 使用
+    let gemini_cfg: Option<Value> = fs::read_to_string(g_dir.join("config.json"))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+
     // 1. 若什亭之匣已安装且设置了明确 day/night，优先遵循
     let shittim_plugin = g_dir
         .join("plugins")
         .join("antigravity-shittim-chest")
         .join("plugin.json");
     if shittim_plugin.exists() {
-        let mut enabled = true;
-        if let Ok(raw) = fs::read_to_string(g_dir.join("config.json")) {
-            if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
-                if parsed
-                    .pointer("/plugins/antigravity-shittim-chest/enabled")
-                    .and_then(|v| v.as_bool())
-                    == Some(false)
-                {
-                    enabled = false;
-                }
-            }
-        }
+        let enabled = gemini_cfg
+            .as_ref()
+            .and_then(|v| v.pointer("/plugins/antigravity-shittim-chest/enabled"))
+            .and_then(|v| v.as_bool())
+            != Some(false);
         if enabled {
             if let Some(parent) = u_dir.as_deref().and_then(|p| p.parent()) {
                 let shittim_cfg = parent.join("shittim-config.json");
@@ -122,31 +120,29 @@ pub fn read_antigravity_theme(
     }
 
     // 2. ~/.gemini/config/config.json userSettings.themeMode
-    if let Ok(raw) = fs::read_to_string(g_dir.join("config.json")) {
-        if let Ok(parsed) = serde_json::from_str::<Value>(&raw) {
-            let mode = parsed
-                .pointer("/userSettings/themeMode")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_ascii_uppercase();
-            if mode.contains("LIGHT") {
-                return SingleHarnessTheme {
-                    is_night: false,
-                    source: "antigravity",
-                };
-            }
-            if mode.contains("DARK") {
-                return SingleHarnessTheme {
-                    is_night: true,
-                    source: "antigravity",
-                };
-            }
-            if mode.contains("SYSTEM") {
-                return SingleHarnessTheme {
-                    is_night: system_is_dark,
-                    source: "system",
-                };
-            }
+    if let Some(parsed) = gemini_cfg {
+        let mode = parsed
+            .pointer("/userSettings/themeMode")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_ascii_uppercase();
+        if mode.contains("LIGHT") {
+            return SingleHarnessTheme {
+                is_night: false,
+                source: "antigravity",
+            };
+        }
+        if mode.contains("DARK") {
+            return SingleHarnessTheme {
+                is_night: true,
+                source: "antigravity",
+            };
+        }
+        if mode.contains("SYSTEM") {
+            return SingleHarnessTheme {
+                is_night: system_is_dark,
+                source: "system",
+            };
         }
     }
 
@@ -213,10 +209,8 @@ pub fn parse_dsh_ui_theme_preference(raw_yaml: &str) -> Option<&'static str> {
     let mut blocks: Vec<String> = Vec::new();
     for line in raw_yaml.lines() {
         let trimmed = line.trim_start();
-        if trimmed.starts_with("- ") {
-            if !current_block.is_empty() {
-                blocks.push(std::mem::take(&mut current_block));
-            }
+        if trimmed.starts_with("- ") && !current_block.is_empty() {
+            blocks.push(std::mem::take(&mut current_block));
         }
         current_block.push_str(line);
         current_block.push('\n');
@@ -333,6 +327,91 @@ pub struct ThemeResolveInput<'a> {
     pub user_data_dir: Option<&'a Path>,
 }
 
+fn file_stamp(path: &Path) -> Option<(u64, u128)> {
+    let meta = fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    Some((meta.len(), mtime))
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct ThemeFilesStamp {
+    stamps: [Option<(u64, u128)>; 7],
+    system_is_dark: bool,
+}
+
+#[derive(Clone)]
+pub struct CachedHarnessThemes {
+    stamp: ThemeFilesStamp,
+    agy: SingleHarnessTheme,
+    cdx: SingleHarnessTheme,
+    dsh: SingleHarnessTheme,
+}
+
+pub fn resolve_multi_harness_theme_cached(
+    input: &ThemeResolveInput<'_>,
+    cache: &mut Option<CachedHarnessThemes>,
+) -> ResolvedTheme {
+    let g_dir = input
+        .gemini_config_dir
+        .map(PathBuf::from)
+        .unwrap_or_else(gemini_config_dir);
+    let c_dir = input.codex_dir.map(PathBuf::from).unwrap_or_else(codex_dir);
+    let d_dir = input.dsh_dir.map(PathBuf::from).unwrap_or_else(dsh_dir);
+    let u_parent = input
+        .user_data_dir
+        .map(PathBuf::from)
+        .or_else(|| user_data_dir().ok())
+        .and_then(|p| p.parent().map(|pp| pp.to_path_buf()));
+
+    let stamp = ThemeFilesStamp {
+        stamps: [
+            file_stamp(
+                &g_dir
+                    .join("plugins")
+                    .join("antigravity-shittim-chest")
+                    .join("plugin.json"),
+            ),
+            file_stamp(&g_dir.join("config.json")),
+            u_parent
+                .as_ref()
+                .and_then(|p| file_stamp(&p.join("shittim-config.json"))),
+            file_stamp(&c_dir.join("config.toml")),
+            file_stamp(&d_dir.join("profiles").join("desktop").join("cordis.patch.yml")),
+            file_stamp(&d_dir.join("cordis.patch.yml")),
+            file_stamp(&d_dir.join("skin-center-active.json")),
+        ],
+        system_is_dark: input.system_is_dark,
+    };
+
+    let (agy, cdx, dsh) = match cache.as_ref() {
+        Some(c) if c.stamp == stamp => (c.agy.clone(), c.cdx.clone(), c.dsh.clone()),
+        _ => {
+            let agy = read_antigravity_theme(
+                input.system_is_dark,
+                input.gemini_config_dir,
+                input.user_data_dir,
+            );
+            let cdx = read_codex_theme(input.system_is_dark, input.codex_dir);
+            let dsh = read_deepseek_theme(input.system_is_dark, input.dsh_dir);
+            *cache = Some(CachedHarnessThemes {
+                stamp,
+                agy: agy.clone(),
+                cdx: cdx.clone(),
+                dsh: dsh.clone(),
+            });
+            (agy, cdx, dsh)
+        }
+    };
+
+    resolve_with_parsed_themes(input, agy, cdx, dsh)
+}
+
+#[cfg(test)]
 pub fn resolve_multi_harness_theme(input: &ThemeResolveInput<'_>) -> ResolvedTheme {
     let agy = read_antigravity_theme(
         input.system_is_dark,
@@ -341,6 +420,15 @@ pub fn resolve_multi_harness_theme(input: &ThemeResolveInput<'_>) -> ResolvedThe
     );
     let cdx = read_codex_theme(input.system_is_dark, input.codex_dir);
     let dsh = read_deepseek_theme(input.system_is_dark, input.dsh_dir);
+    resolve_with_parsed_themes(input, agy, cdx, dsh)
+}
+
+fn resolve_with_parsed_themes(
+    input: &ThemeResolveInput<'_>,
+    agy: SingleHarnessTheme,
+    cdx: SingleHarnessTheme,
+    dsh: SingleHarnessTheme,
+) -> ResolvedTheme {
 
     let lookup = |name: &str| -> Option<&SingleHarnessTheme> {
         match name {

@@ -86,10 +86,10 @@ function removeStaleFiles(dir, keepSet) {
 function stageAll({ skipWebp = false } = {}) {
   ensureDir(OUT_DIR);
 
-  // 1. 导出台词纯 JSON 数据
+  // 1. 导出台词纯 JSON 数据（紧凑序列化减小磁盘与启动解析开销）
   const { CHARACTER_SPECS } = require(path.join(REPO_ROOT, "src", "runtime", "dialogue.js"));
   const dialogueJsonPath = path.join(OUT_DIR, "dialogue-data.json");
-  const dialogueJson = JSON.stringify(CHARACTER_SPECS, null, 2) + "\n";
+  const dialogueJson = JSON.stringify(CHARACTER_SPECS);
   if (!fs.existsSync(dialogueJsonPath) || fs.readFileSync(dialogueJsonPath, "utf8") !== dialogueJson) {
     fs.writeFileSync(dialogueJsonPath, dialogueJson, "utf8");
   }
@@ -128,12 +128,16 @@ function stageAll({ skipWebp = false } = {}) {
   }
   removeStaleFiles(path.join(OUT_DIR, "assets", "spine"), keepSpineFiles);
 
-  // 3. 同步根图片资产
-  for (const name of ["logo.png", "plana-avatar.png", "schale-mark.png"]) {
+  // 3. 同步运行期实际引用的根图片资产（仓库内仍完整保留 schale-mark.png）
+  for (const name of ["logo.png", "plana-avatar.png"]) {
     const src = path.join(REPO_ROOT, "assets", name);
     if (fs.existsSync(src)) {
       copyIfChanged(src, path.join(OUT_DIR, "assets", name));
     }
+  }
+  const staleMark = path.join(OUT_DIR, "assets", "schale-mark.png");
+  if (fs.existsSync(staleMark)) {
+    fs.unlinkSync(staleMark);
   }
 
   // 4. 同步前端唯一数据源（widget / spine-player / sidecar-panel.html）

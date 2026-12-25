@@ -6,9 +6,8 @@
 
 use crate::app_state::AppCore;
 use crate::runtime::cdp_quota::{
-    create_antigravity_cdp_shortcut, detect_antigravity_executable, is_exe_name_running,
-    patch_existing_antigravity_shortcuts, read_shortcut_patch_status,
-    restore_patched_antigravity_shortcuts,
+    create_antigravity_cdp_shortcut, is_exe_name_running, patch_existing_antigravity_shortcuts,
+    read_shortcut_patch_status, restore_patched_antigravity_shortcuts,
 };
 use crate::runtime::config::{resolve_effective_dialogue_lang, resolve_system_dialogue_lang};
 use crate::runtime::expression_pack::ensure_expressions_scaffold;
@@ -149,16 +148,27 @@ fn respond_json(req: Request, status: u16, body: Value) {
     let _ = req.respond(resp);
 }
 
-fn respond_file(req: Request, path: &Path, set_cookie_token: Option<&str>) {
+fn respond_file(
+    req: Request,
+    path: &Path,
+    set_cookie_token: Option<&str>,
+    cache_control: &str,
+) {
     let Ok(bytes) = fs::read(path) else {
         let _ = req.respond(Response::from_string("Not found").with_status_code(404));
         return;
     };
     let mime = mime_for_path(path);
+    // 含 Set-Cookie 响应一律强制 no-store，杜绝带凭据响应被中间/浏览器缓存
+    let effective_cache = if set_cookie_token.is_some() {
+        "no-store"
+    } else {
+        cache_control
+    };
     let mut resp = Response::from_data(bytes)
         .with_status_code(200)
         .with_header(Header::from_bytes("Content-Type", mime).unwrap())
-        .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+        .with_header(Header::from_bytes("Cache-Control", effective_cache).unwrap());
     if let Some(tok) = set_cookie_token {
         let cookie = format!("shittim_w_tok={tok}; Path=/; HttpOnly; SameSite=Strict");
         if let Ok(hdr) = Header::from_bytes("Set-Cookie", cookie.as_bytes()) {
@@ -194,12 +204,13 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
             watcher_spawned: false,
         });
         let update_state = read_update_state();
-        let detected_agy_exe = detect_antigravity_executable()
+        let detected_agy_exe = core
+            .get_detected_antigravity_exe(false)
             .map(|p| p.to_string_lossy().to_string());
         let shortcut_patch = read_shortcut_patch_status();
         let payload = {
-            let st = core.inner.lock().unwrap();
-            let theme = core.compute_theme_locked(&st);
+            let mut st = core.inner.lock().unwrap();
+            let theme = core.compute_theme_locked(&mut st);
             let dialogue_lang = resolve_effective_dialogue_lang(&st.config, None);
             let system_dialogue_lang = resolve_system_dialogue_lang(None);
             serde_json::json!({
@@ -248,6 +259,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/cdp/create-shortcut" {
+        core.invalidate_detected_agy_exe_cache();
         let port = core.inner.lock().unwrap().config.cdp_port;
         match create_antigravity_cdp_shortcut(port) {
             Ok((lnk, exe)) => respond_json(
@@ -273,6 +285,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/cdp/patch-shortcuts" {
+        core.invalidate_detected_agy_exe_cache();
         let port = core.inner.lock().unwrap().config.cdp_port;
         match patch_existing_antigravity_shortcuts(port) {
             Ok(status) => respond_json(
@@ -340,7 +353,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
             );
             return;
         }
-        let Some(exe) = detect_antigravity_executable() else {
+        let Some(exe) = core.get_detected_antigravity_exe(true) else {
             respond_json(
                 req,
                 200,
@@ -527,6 +540,7 @@ pub fn start_local_http_server(core: AppCore, app: AppHandle) -> anyhow::Result<
                 None
             };
 
+            let mut cache_control = "no-store";
             let target: Option<PathBuf> = if pathname == "/" || pathname == "/index.html" {
                 safe_resolve_under(&core.resources.runtime_dir.join("widget"), "index.html")
             } else if pathname == "/settings.html" {
@@ -534,8 +548,10 @@ pub fn start_local_http_server(core: AppCore, app: AppHandle) -> anyhow::Result<
             } else if let Some(rel) = pathname.strip_prefix("/widget/") {
                 safe_resolve_under(&core.resources.runtime_dir.join("widget"), rel)
             } else if let Some(rel) = pathname.strip_prefix("/vendor/") {
+                cache_control = "private, max-age=300";
                 safe_resolve_under(&core.resources.runtime_dir.join("vendor"), rel)
             } else if let Some(rel) = pathname.strip_prefix("/assets/") {
+                cache_control = "private, max-age=300";
                 safe_resolve_under(&core.resources.assets_dir, rel)
             } else if let Some(rel) = pathname.strip_prefix("/expressions/") {
                 let base = core.inner.lock().unwrap().expressions_base_dir.clone();
@@ -545,7 +561,7 @@ pub fn start_local_http_server(core: AppCore, app: AppHandle) -> anyhow::Result<
             };
 
             if let Some(file_path) = target {
-                respond_file(req, &file_path, set_cookie_tok);
+                respond_file(req, &file_path, set_cookie_tok, cache_control);
             } else {
                 let _ = req.respond(Response::from_string("Not found").with_status_code(404));
             }

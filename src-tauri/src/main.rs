@@ -107,7 +107,7 @@ fn refresh_logs(app: AppHandle, core: State<'_, AppCore>) -> Value {
 #[tauri::command]
 fn pick_easter_egg(core: State<'_, AppCore>) -> Value {
     let mut st = core.inner.lock().unwrap();
-    let theme = core.compute_theme_locked(&st);
+    let theme = core.compute_theme_locked(&mut st);
     let char_id = resolve_active_character(&st.config, theme.is_night);
     let spec = st.dialogue.get_character_spec(char_id);
     let lang = resolve_effective_dialogue_lang(&st.config, None);
@@ -146,10 +146,26 @@ fn send_command(app: AppHandle, core: State<'_, AppCore>, command: String, _arg:
 
 // ==================== 后台原生守护线程 ====================
 
-/// 30ms 全局光标轮询：同步完成「动态交互矩形自动穿透切换」与「Spine 眼神追踪坐标推送」
+/// 30ms 全局光标轮询：同步完成「动态交互矩形自动穿透切换」与「Spine 眼神追踪坐标按需推送」
 fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    struct HitCheckKey {
+        cx: i32,
+        cy: i32,
+        win_rect: runtime::watcher::ScreenRect,
+        dpi_key: i32,
+        hit_rects_version: u64,
+        drag_active: bool,
+        context_menu_open: bool,
+        click_through: bool,
+        last_ignore_cursor: Option<bool>,
+    }
+
     thread::spawn(move || {
-        let mut last_cursor_emit = Instant::now();
+        let mut last_cursor_emit = Instant::now() - Duration::from_secs(1);
+        let mut last_emitted_rel: Option<(f64, f64)> = None;
+        let mut last_hit_key: Option<HitCheckKey> = None;
+
         loop {
             thread::sleep(Duration::from_millis(32));
             let Some(win) = app.get_webview_window("widget") else {
@@ -180,6 +196,7 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
             };
 
             let dpi = win.scale_factor().unwrap_or(1.0);
+            let dpi_key = (dpi * 100.0).round() as i32;
             let rel_x = (cx - win_rect.x) as f64 / dpi;
             let rel_y = (cy - win_rect.y) as f64 / dpi;
 
@@ -188,28 +205,54 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
                 if st.quitting {
                     break;
                 }
-                let ignore = if st.drag.is_some() || st.context_menu_open {
-                    false
-                } else if st.config.click_through {
-                    true
-                } else if st.hit_rects.is_empty() {
+                let mut hit_key = HitCheckKey {
+                    cx,
+                    cy,
+                    win_rect,
+                    dpi_key,
+                    hit_rects_version: st.hit_rects_version,
+                    drag_active: st.drag.is_some(),
+                    context_menu_open: st.context_menu_open,
+                    click_through: st.config.click_through,
+                    last_ignore_cursor: st.last_ignore_cursor,
+                };
+                let (ignore, changed) = if last_hit_key == Some(hit_key) {
+                    (st.last_ignore_cursor.unwrap_or(false), false)
+                } else {
+                    let ig = if st.drag.is_some() || st.context_menu_open {
+                        false
+                    } else if st.config.click_through {
+                        true
+                    } else if st.hit_rects.is_empty() {
+                        false
+                    } else {
+                        // 滞回防抖：进入交互区容差 1px，离开交互区容差 6px，防止边缘微抖反复翻转样式
+                        let margin = if st.last_ignore_cursor == Some(false) {
+                            6.0
+                        } else {
+                            1.0
+                        };
+                        !point_in_any_logical_rect_with_margin(rel_x, rel_y, &st.hit_rects, margin)
+                    };
+                    let ch = st.last_ignore_cursor != Some(ig);
+                    if ch {
+                        st.last_ignore_cursor = Some(ig);
+                    }
+                    hit_key.last_ignore_cursor = st.last_ignore_cursor;
+                    last_hit_key = Some(hit_key);
+                    (ig, ch)
+                };
+
+                let eye_active = st.config.eye_tracking_enabled && !st.config.reduced_motion;
+                let emit_eye = if !eye_active {
+                    last_emitted_rel = None;
                     false
                 } else {
-                    // 滞回防抖：进入交互区容差 1px，离开交互区容差 6px，防止边缘微抖反复翻转样式
-                    let margin = if st.last_ignore_cursor == Some(false) {
-                        6.0
-                    } else {
-                        1.0
-                    };
-                    !point_in_any_logical_rect_with_margin(rel_x, rel_y, &st.hit_rects, margin)
+                    let rel_moved = last_emitted_rel
+                        .map(|(lx, ly)| (rel_x - lx).abs() > 0.5 || (rel_y - ly).abs() > 0.5)
+                        .unwrap_or(true);
+                    rel_moved && last_cursor_emit.elapsed() >= Duration::from_millis(55)
                 };
-                let changed = st.last_ignore_cursor != Some(ignore);
-                if changed {
-                    st.last_ignore_cursor = Some(ignore);
-                }
-                let emit_eye = st.config.eye_tracking_enabled
-                    && !st.config.reduced_motion
-                    && last_cursor_emit.elapsed() >= Duration::from_millis(55);
                 (ignore, emit_eye, changed)
             };
 
@@ -221,6 +264,7 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
             }
             if should_emit_cursor {
                 last_cursor_emit = Instant::now();
+                last_emitted_rel = Some((rel_x, rel_y));
                 let _ = win.emit(
                     "shittim-widget:cursor",
                     serde_json::json!({ "x": rel_x, "y": rel_y }),
@@ -239,9 +283,15 @@ fn spawn_harness_monitor(app: AppHandle, core: AppCore) {
             if st.quitting {
                 break;
             }
-            let prev = st.probe.clone();
-            let raw_changed = snap != prev;
-            st.probe = snap.clone();
+            let raw_changed = snap != st.probe;
+            if raw_changed {
+                let had_agy = st.probe.running.iter().any(|h| h == "antigravity");
+                let has_agy = snap.running.iter().any(|h| h == "antigravity");
+                if !had_agy && has_agy {
+                    st.cached_agy_exe_checked_at = None;
+                }
+                st.probe = snap.clone();
+            }
 
             let mut debounced_changed = false;
             if snap.foreground_harness != st.pending_fg {
@@ -344,7 +394,9 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
             return;
         };
 
-        let watch_dirs = vec![
+        let dsh_desktop_dir = dsh_dir().join("profiles").join("desktop");
+        // 配置目录仅需非递归监听，彻底屏蔽 Antigravity Cache / Codex & DSH 会话日志引发的内核通知风暴
+        let non_recursive_dirs = vec![
             core.user_data_dir.clone(),
             core.user_data_dir
                 .parent()
@@ -353,14 +405,21 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
             gemini_config_dir(),
             codex_dir(),
             dsh_dir(),
-            dsh_dir().join("profiles").join("desktop"),
-            core.inner.lock().unwrap().expressions_base_dir.clone(),
+            dsh_desktop_dir.clone(),
         ];
 
-        for dir in watch_dirs {
-            if dir.exists() {
-                let _ = watcher.watch(&dir, RecursiveMode::Recursive);
+        let mut dsh_desktop_watched = false;
+        for dir in non_recursive_dirs {
+            if dir.exists()
+                && watcher.watch(&dir, RecursiveMode::NonRecursive).is_ok()
+                && dir == dsh_desktop_dir
+            {
+                dsh_desktop_watched = true;
             }
+        }
+        let init_expr_base = core.inner.lock().unwrap().expressions_base_dir.clone();
+        if init_expr_base.exists() {
+            let _ = watcher.watch(&init_expr_base, RecursiveMode::Recursive);
         }
 
         let mut last_trigger = Instant::now() - Duration::from_secs(10);
@@ -369,6 +428,14 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
                 break;
             }
             let Ok(event) = res else { continue };
+            if !dsh_desktop_watched
+                && dsh_desktop_dir.exists()
+                && watcher
+                    .watch(&dsh_desktop_dir, RecursiveMode::NonRecursive)
+                    .is_ok()
+            {
+                dsh_desktop_watched = true;
+            }
             if last_trigger.elapsed() < Duration::from_millis(120) {
                 continue;
             }

@@ -3,8 +3,6 @@
   --hud-border: rgba(18, 138, 250, 0.42);
   --hud-shadow: 0 4px 12px rgba(14, 62, 128, 0.16);
   --accent: #128AFA;
-  --accent-light: #4DC2FF;
-  --accent-sub: #FF88BC;
   --accent-soft: rgba(18, 138, 250, 0.13);
   --text-primary: #132844;
   --text-secondary: #436185;
@@ -33,8 +31,6 @@
   --hud-border: rgba(194, 168, 255, 0.44);
   --hud-shadow: 0 4px 14px rgba(8, 5, 24, 0.30);
   --accent: #C2A8FF;
-  --accent-light: #A98BFF;
-  --accent-sub: #6EE7FF;
   --accent-soft: rgba(194, 168, 255, 0.18);
   --text-primary: #F3EEFF;
   --text-secondary: #C6BBE6;

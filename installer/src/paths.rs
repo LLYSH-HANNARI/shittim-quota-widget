@@ -98,7 +98,7 @@ pub fn spawn_detached_executable(exe: &Path) -> Result<()> {
             .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
             .spawn()
             .with_context(|| format!("启动 {} 失败", exe.display()))?;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -109,6 +109,6 @@ pub fn spawn_detached_executable(exe: &Path) -> Result<()> {
             .stderr(Stdio::null())
             .spawn()
             .with_context(|| format!("启动 {} 失败", exe.display()))?;
-        return Ok(());
+        Ok(())
     }
 }

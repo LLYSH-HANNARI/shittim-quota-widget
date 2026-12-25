@@ -32,23 +32,30 @@ impl AntigravityAdapter {
         }
     }
 
-    pub fn files(&self) -> Vec<PathBuf> {
+    fn files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
         if let Some(ref f) = self.explicit_file {
-            return if f.exists() {
-                vec![f.clone()]
-            } else {
-                Vec::new()
+            return match fs::metadata(f) {
+                Ok(meta) if meta.is_file() => {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    vec![(f.clone(), meta.len(), mtime)]
+                }
+                _ => Vec::new(),
             };
         }
         let brain = self.app_data_dir.join("brain");
-        let mut list: Vec<(PathBuf, u128)> = Vec::new();
+        let mut list: Vec<(PathBuf, u64, u128)> = Vec::new();
         if let Ok(entries) = fs::read_dir(&brain) {
             for ent in entries.flatten() {
-                let path = ent.path();
-                if !path.is_dir() {
+                if !ent.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
                     continue;
                 }
-                let log = path
+                let log = ent
+                    .path()
                     .join(".system_generated")
                     .join("logs")
                     .join("transcript_full.jsonl");
@@ -60,31 +67,27 @@ impl AntigravityAdapter {
                             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                             .map(|d| d.as_millis())
                             .unwrap_or(0);
-                        list.push((log, mtime));
+                        list.push((log, meta.len(), mtime));
                     }
                 }
             }
         }
-        list.sort_by(|a, b| b.1.cmp(&a.1));
-        list.into_iter().take(64).map(|(p, _)| p).collect()
+        list.sort_by_key(|a| std::cmp::Reverse(a.2));
+        list.truncate(64);
+        list
     }
 
     pub fn scan(&mut self) -> Vec<AdapterEvent> {
-        let files = self.files();
-        let active: HashSet<PathBuf> = files.iter().cloned().collect();
+        let files = self.files_with_meta();
+        let active: HashSet<PathBuf> = files.iter().map(|(p, _, _)| p.clone()).collect();
         self.cursors.retain(|k, _| active.contains(k));
 
         let mut events = Vec::new();
         let mut readable = 0usize;
+        // 仅在确实有文件增长时按需分配一次并跨文件复用，彻底消除空载每 2.5s 的 16MB 堆分配
+        let mut chunk: Option<Vec<u8>> = None;
 
-        for file in files {
-            let Ok(meta) = fs::metadata(&file) else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let file_size = meta.len();
+        for (file, file_size, _mtime) in files {
             let cursor = self.cursors.entry(file.clone()).or_insert_with(|| FileCursor {
                 offset: 0,
                 pending: Vec::new(),
@@ -100,6 +103,11 @@ impl AntigravityAdapter {
                 cursor.discarding = false;
             }
 
+            if file_size <= cursor.offset {
+                readable += 1;
+                continue;
+            }
+
             let session_id = file
                 .parent()
                 .and_then(|p| p.parent())
@@ -111,15 +119,15 @@ impl AntigravityAdapter {
 
             if let Ok(mut fh) = File::open(&file) {
                 let mut budget: usize = 8 * 1024 * 1024;
-                let mut chunk = vec![0u8; 262_144];
+                let buf = chunk.get_or_insert_with(|| vec![0u8; 262_144]);
                 while cursor.offset < file_size && budget > 0 {
                     let want = ((file_size - cursor.offset) as usize)
-                        .min(chunk.len())
+                        .min(buf.len())
                         .min(budget);
                     if fh.seek(SeekFrom::Start(cursor.offset)).is_err() {
                         break;
                     }
-                    let Ok(n) = fh.read(&mut chunk[..want]) else {
+                    let Ok(n) = fh.read(&mut buf[..want]) else {
                         break;
                     };
                     if n == 0 {
@@ -127,11 +135,17 @@ impl AntigravityAdapter {
                     }
                     cursor.offset += n as u64;
                     budget -= n;
-                    cursor.pending.extend_from_slice(&chunk[..n]);
+                    cursor.pending.extend_from_slice(&buf[..n]);
 
-                    while let Some(pos) = cursor.pending.iter().position(|&b| b == b'\n') {
-                        let line: Vec<u8> = cursor.pending.drain(..=pos).collect();
-                        let line = &line[..line.len() - 1];
+                    // 使用游标单遍切行，最后一次性 drain，避免 O(N^2) 搬移与逐行 Vec 分配
+                    let mut start = 0usize;
+                    while let Some(rel_pos) = cursor.pending[start..].iter().position(|&b| b == b'\n')
+                    {
+                        let nl = start + rel_pos;
+                        let line = &cursor.pending[start..nl];
+                        let remaining_after = (cursor.pending.len() - (nl + 1)) as u64;
+                        start = nl + 1;
+
                         if cursor.discarding {
                             cursor.discarding = false;
                             continue;
@@ -178,8 +192,7 @@ impl AntigravityAdapter {
                         }
 
                         let historical =
-                            cursor.offset.saturating_sub(cursor.pending.len() as u64)
-                                <= cursor.baseline_size;
+                            cursor.offset.saturating_sub(remaining_after) <= cursor.baseline_size;
                         let created_at = s
                             .get("created_at")
                             .and_then(|v| v.as_str())
@@ -207,6 +220,9 @@ impl AntigravityAdapter {
                         }
                     }
 
+                    if start > 0 {
+                        cursor.pending.drain(..start);
+                    }
                     if cursor.pending.len() > 4 * 1024 * 1024 {
                         cursor.pending.clear();
                         cursor.discarding = true;

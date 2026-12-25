@@ -50,7 +50,7 @@ impl DeepSeekAdapter {
         }
     }
 
-    fn walk_sessions(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u128)>) {
+    fn walk_sessions(dir: &Path, depth: usize, out: &mut Vec<(PathBuf, u64, u128)>) {
         if depth > 3 {
             return;
         }
@@ -58,16 +58,16 @@ impl DeepSeekAdapter {
             return;
         };
         for ent in entries.flatten() {
+            let Ok(ft) = ent.file_type() else {
+                continue;
+            };
             let path = ent.path();
-            if path.is_dir() {
+            if ft.is_dir() {
                 Self::walk_sessions(&path, depth + 1, out);
-            } else if path.is_file() {
-                let name = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if name.ends_with(".jsonl.zstd") {
+            } else if ft.is_file() {
+                let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                let bytes = name.as_bytes();
+                if bytes.len() >= 11 && bytes[bytes.len() - 11..].eq_ignore_ascii_case(b".jsonl.zstd") {
                     if let Ok(meta) = fs::metadata(&path) {
                         let mtime = meta
                             .modified()
@@ -75,25 +75,33 @@ impl DeepSeekAdapter {
                             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                             .map(|d| d.as_millis())
                             .unwrap_or(0);
-                        out.push((path, mtime));
+                        out.push((path, meta.len(), mtime));
                     }
                 }
             }
         }
     }
 
-    pub fn files(&self) -> Vec<PathBuf> {
+    fn files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
         if let Some(ref f) = self.explicit_file {
-            return if f.exists() {
-                vec![f.clone()]
-            } else {
-                Vec::new()
+            return match fs::metadata(f) {
+                Ok(meta) if meta.is_file() => {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    vec![(f.clone(), meta.len(), mtime)]
+                }
+                _ => Vec::new(),
             };
         }
         let mut found = Vec::new();
         Self::walk_sessions(&self.dsh_dir.join("sessions"), 0, &mut found);
-        found.sort_by(|a, b| b.1.cmp(&a.1));
-        found.into_iter().take(32).map(|(p, _)| p).collect()
+        found.sort_by_key(|a| std::cmp::Reverse(a.2));
+        found.truncate(32);
+        found
     }
 
     fn process_decompressed_text(
@@ -201,27 +209,15 @@ impl DeepSeekAdapter {
     }
 
     pub fn scan(&mut self) -> Vec<AdapterEvent> {
-        let files = self.files();
-        let active: HashSet<PathBuf> = files.iter().cloned().collect();
+        let files = self.files_with_meta();
+        let active: HashSet<PathBuf> = files.iter().map(|(p, _, _)| p.clone()).collect();
         self.cursors.retain(|k, _| active.contains(k));
 
         let mut events = Vec::new();
         let mut readable = 0usize;
 
-        for file in files {
-            let Ok(meta) = fs::metadata(&file) else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let file_size = meta.len();
-            let file_mtime_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
+        for (file, file_size, mtime_u128) in files {
+            let file_mtime_ms = mtime_u128 as i64;
 
             let cursor = self
                 .cursors

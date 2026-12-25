@@ -361,21 +361,30 @@ pub fn detect_os_locale() -> String {
 }
 
 pub fn resolve_system_dialogue_lang(system_locale: Option<&str>) -> &'static str {
-    let owned;
-    let raw = match system_locale {
-        Some(s) if !s.trim().is_empty() => s.trim().to_ascii_lowercase(),
-        _ => {
-            owned = detect_os_locale();
-            owned.trim().to_ascii_lowercase()
+    if let Some(s) = system_locale {
+        let trimmed = s.trim();
+        if !trimmed.is_empty() {
+            let raw = trimmed.to_ascii_lowercase();
+            return if raw.starts_with("zh") {
+                "zh"
+            } else if raw.starts_with("ja") || raw == "jp" {
+                "jp"
+            } else {
+                "en"
+            };
         }
-    };
-    if raw.starts_with("zh") {
-        "zh"
-    } else if raw.starts_with("ja") || raw == "jp" {
-        "jp"
-    } else {
-        "en"
     }
+    static CACHED_SYS_LANG: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    CACHED_SYS_LANG.get_or_init(|| {
+        let raw = detect_os_locale().trim().to_ascii_lowercase();
+        if raw.starts_with("zh") {
+            "zh"
+        } else if raw.starts_with("ja") || raw == "jp" {
+            "jp"
+        } else {
+            "en"
+        }
+    })
 }
 
 pub fn resolve_effective_dialogue_lang(cfg: &WidgetConfig, system_locale: Option<&str>) -> &'static str {

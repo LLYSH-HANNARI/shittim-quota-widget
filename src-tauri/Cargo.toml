@@ -24,7 +24,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", default-features = false, features = ["std", "derive", "help"] }
 dirs = "6"
 hex = "0.4"
 notify = { version = "7", default-features = false, features = ["macos_fsevent"] }
@@ -53,7 +53,6 @@ windows-sys = { version = "0.59", features = [
   "Win32_Security",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Threading",
-  "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

@@ -2,6 +2,7 @@ use crate::runtime::adapters::antigravity::AntigravityAdapter;
 use crate::runtime::adapters::codex::CodexAdapter;
 use crate::runtime::adapters::deepseek::DeepSeekAdapter;
 use crate::runtime::adapters::{AdapterEvent, StepNotifyPayload};
+use crate::runtime::cdp_quota::detect_antigravity_executable;
 use crate::runtime::config::{
     merge_config, read_config_file, resolve_active_character, resolve_effective_dialogue_lang,
     resolve_system_dialogue_lang, write_config_file, WidgetConfig,
@@ -20,7 +21,8 @@ use crate::runtime::quota_adapter::{
 };
 use crate::runtime::state_machine::WidgetStateMachine;
 use crate::runtime::theme::{
-    detect_system_is_dark, resolve_multi_harness_theme, ResolvedTheme, ThemeResolveInput,
+    detect_system_is_dark, resolve_multi_harness_theme_cached, CachedHarnessThemes, ResolvedTheme,
+    ThemeResolveInput,
 };
 use crate::runtime::updater::{read_update_state, UpdateState};
 use crate::runtime::watcher::{
@@ -93,9 +95,15 @@ pub struct InnerState {
     pub drag: Option<DragSession>,
     pub context_menu_open: bool,
     pub hit_rects: Vec<LogicalRect>,
+    pub hit_rects_version: u64,
     pub anchor_rect: Option<LogicalRect>,
     pub last_placement: Option<PlacementMetrics>,
     pub last_ignore_cursor: Option<bool>,
+    pub theme_cache: Option<CachedHarnessThemes>,
+    pub merged_spec_arona: Value,
+    pub merged_spec_plana: Value,
+    pub cached_agy_exe: Option<PathBuf>,
+    pub cached_agy_exe_checked_at: Option<Instant>,
     pub had_running_target_harness: bool,
     pub auto_exit_armed_at: Option<Instant>,
     pub step_refresh_due_at: Option<Instant>,
@@ -379,6 +387,10 @@ impl AppCore {
         let codex_adapter = CodexAdapter::new(codex_dir(), None);
         let dsh_adapter = DeepSeekAdapter::new(dsh_dir(), None);
         let dialogue = DialogueCatalog::load_from_file(&resources.dialogue_json);
+        let merged_spec_arona =
+            dialogue.get_merged_spec("arona", &expression_packs.arona.spine_overrides);
+        let merged_spec_plana =
+            dialogue.get_merged_spec("plana", &expression_packs.plana.spine_overrides);
 
         // 启动时同步执行一次轻量化进程与前台探测（~2ms），杜绝首帧因空状态闪现错误主题角色
         let init_probe = probe_harnesses();
@@ -414,9 +426,15 @@ impl AppCore {
             drag: None,
             context_menu_open: false,
             hit_rects: Vec::new(),
+            hit_rects_version: 0,
             anchor_rect: None,
             last_placement: None,
             last_ignore_cursor: None,
+            theme_cache: None,
+            merged_spec_arona,
+            merged_spec_plana,
+            cached_agy_exe: None,
+            cached_agy_exe_checked_at: None,
             had_running_target_harness: false,
             auto_exit_armed_at: None,
             step_refresh_due_at: None,
@@ -433,14 +451,14 @@ impl AppCore {
         }
     }
 
-    pub fn compute_theme_locked(&self, st: &InnerState) -> ResolvedTheme {
+    pub fn compute_theme_locked(&self, st: &mut InnerState) -> ResolvedTheme {
         // 仅当用户显式选择「跟随系统」时才读取 Windows 深浅色配置
         let sys_dark = if st.config.theme_source_mode == "system" {
             detect_system_is_dark()
         } else {
             false
         };
-        resolve_multi_harness_theme(&ThemeResolveInput {
+        let input = ThemeResolveInput {
             theme_source_mode: &st.config.theme_source_mode,
             running_harnesses: &st.probe.running,
             foreground_harness: st.debounced_fg.as_deref(),
@@ -450,7 +468,38 @@ impl AppCore {
             codex_dir: None,
             dsh_dir: None,
             user_data_dir: Some(&self.user_data_dir),
-        })
+        };
+        resolve_multi_harness_theme_cached(&input, &mut st.theme_cache)
+    }
+
+    /// 带缓存的 Antigravity 可执行路径探测（命中文件失效自动重探，未找到时 20 秒冷却避免 /api/state 高频扫注册表）
+    pub fn get_detected_antigravity_exe(&self, force_refresh: bool) -> Option<PathBuf> {
+        if !force_refresh {
+            let cached = {
+                let st = self.inner.lock().unwrap();
+                (st.cached_agy_exe.clone(), st.cached_agy_exe_checked_at)
+            };
+            if let Some(p) = cached.0 {
+                if p.is_file() {
+                    return Some(p);
+                }
+            } else if let Some(checked_at) = cached.1 {
+                if checked_at.elapsed() < Duration::from_secs(20) {
+                    return None;
+                }
+            }
+        }
+        let detected = detect_antigravity_executable();
+        let mut st = self.inner.lock().unwrap();
+        st.cached_agy_exe = detected.clone();
+        st.cached_agy_exe_checked_at = Some(Instant::now());
+        detected
+    }
+
+    pub fn invalidate_detected_agy_exe_cache(&self) {
+        let mut st = self.inner.lock().unwrap();
+        st.cached_agy_exe = None;
+        st.cached_agy_exe_checked_at = None;
     }
 
     pub fn resolve_active_harness_locked(&self, st: &mut InnerState) -> String {
@@ -478,7 +527,7 @@ impl AppCore {
         if !matches!(st.sm.persistent_state(), "idle" | "warning") {
             return;
         }
-        let ledger_snap = st.ledger.get_snapshot();
+        let ledger_snap = st.ledger.get_snapshot_cached();
         let agy_today = ledger_snap
             .by_harness
             .get("antigravity")
@@ -514,23 +563,25 @@ impl AppCore {
 
     pub fn build_snapshot(&self) -> Value {
         let mut st = self.inner.lock().unwrap();
-        let theme = self.compute_theme_locked(&st);
+        let theme = self.compute_theme_locked(&mut st);
         let char_id = resolve_active_character(&st.config, theme.is_night);
         let char_pack = if char_id == "plana" {
             st.expression_packs.plana.clone()
         } else {
             st.expression_packs.arona.clone()
         };
-        let merged_spec = st
-            .dialogue
-            .get_merged_spec(char_id, &char_pack.spine_overrides);
+        let merged_spec = if char_id == "plana" {
+            st.merged_spec_plana.clone()
+        } else {
+            st.merged_spec_arona.clone()
+        };
         let active_harness = self.resolve_active_harness_locked(&mut st);
         let current_state = st.sm.current_state();
         let persistent_state = st.sm.persistent_state().to_string();
         let update_state: UpdateState = read_update_state();
         let dialogue_lang = resolve_effective_dialogue_lang(&st.config, None);
         let system_dialogue_lang = resolve_system_dialogue_lang(None);
-        let ledger_snap = st.ledger.get_snapshot();
+        let ledger_snap = st.ledger.get_snapshot_cached();
 
         serde_json::json!({
             "version": APP_VERSION,
@@ -574,6 +625,12 @@ impl AppCore {
         ensure_expressions_scaffold(&st.expressions_base_dir);
         st.expression_packs =
             load_all_expression_packs(&st.expressions_base_dir, Some(&self.resources.assets_dir));
+        st.merged_spec_arona = st
+            .dialogue
+            .get_merged_spec("arona", &st.expression_packs.arona.spine_overrides);
+        st.merged_spec_plana = st
+            .dialogue
+            .get_merged_spec("plana", &st.expression_packs.plana.spine_overrides);
     }
 
     /// 扫描三端本机只读日志，返回是否产生新状态/需要刷新快照以及需推送的实时步骤
@@ -666,9 +723,14 @@ impl AppCore {
     }
 
     pub fn tick_quota(&self, app: &AppHandle) {
-        let (enabled, port) = {
+        let (enabled, port, prev_quota, prev_persistent) = {
             let st = self.inner.lock().unwrap();
-            (st.config.cdp_quota_enabled, st.config.cdp_port)
+            (
+                st.config.cdp_quota_enabled,
+                st.config.cdp_port,
+                st.quota_adapter.snapshot.clone(),
+                st.sm.persistent_state().to_string(),
+            )
         };
         let mut reader_adapter = HybridQuotaAdapter::default();
         // 仅在持锁外执行网络/WS IO 阻塞调用，避免卡住 GUI 命令线程
@@ -677,12 +739,16 @@ impl AppCore {
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
         }
         let _ = reader_adapter.tick(enabled, port);
-        {
+        let changed = {
             let mut st = self.inner.lock().unwrap();
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
             self.sync_quota_warning_locked(&mut st);
+            !prev_quota.same_business_state(&st.quota_adapter.snapshot)
+                || prev_persistent != st.sm.persistent_state()
+        };
+        if changed {
+            self.publish_snapshot(app);
         }
-        self.publish_snapshot(app);
     }
 
     pub fn manual_refresh_quota(&self, app: &AppHandle) -> ManualRefreshResult {
@@ -712,7 +778,7 @@ impl AppCore {
 
         {
             let mut st = self.inner.lock().unwrap();
-            let theme = self.compute_theme_locked(&st);
+            let theme = self.compute_theme_locked(&mut st);
             let char_id = resolve_active_character(&st.config, theme.is_night);
             let spec = st.dialogue.get_character_spec(char_id);
             let lang = resolve_effective_dialogue_lang(&st.config, None);
@@ -809,8 +875,7 @@ impl AppCore {
             return;
         }
 
-        let placed_rect: Option<ScreenRect>;
-        if st.config.display_mode == "host" {
+        let placed_rect: Option<ScreenRect> = if st.config.display_mode == "host" {
             #[cfg(windows)]
             let own_focused =
                 st.context_menu_open || is_window_foreground_win32(hwnd) || settings_focused;
@@ -868,7 +933,7 @@ impl AppCore {
                     );
                 }
             }
-            placed_rect = Some(target);
+            Some(target)
         } else {
             let (lw, lh) = compute_window_dims_logical(st.config.scale);
             let w_phys = ((lw as f64) * dpi_scale).round() as i32;
@@ -907,8 +972,8 @@ impl AppCore {
                     );
                 }
             }
-            placed_rect = Some(placed);
-        }
+            Some(placed)
+        };
 
         let placement_to_emit = if let Some(rect) = placed_rect {
             let anchor_logical =
@@ -951,6 +1016,7 @@ impl AppCore {
         {
             let mut st = self.inner.lock().unwrap();
             st.hit_rects = rects;
+            st.hit_rects_version = st.hit_rects_version.wrapping_add(1);
             is_dragging = st.drag.is_some();
             if let Some(next_raw) = anchor {
                 let resolved = resolve_effective_anchor_logical(&st.config, Some(&next_raw));
@@ -1077,7 +1143,10 @@ impl AppCore {
             crate::menus::register_global_shortcuts(app, self);
         }
         self.sync_window_placement(app);
-        self.publish_snapshot(app);
+        let snap = self.build_snapshot();
+        if let Some(win) = app.get_webview_window("widget") {
+            let _ = win.emit("shittim-widget:snapshot", snap.clone());
+        }
 
         if cdp_changed {
             let core_clone = self.clone();
@@ -1085,7 +1154,7 @@ impl AppCore {
             std::thread::spawn(move || core_clone.tick_quota(&app_clone));
         }
 
-        self.build_snapshot()
+        snap
     }
 
     pub fn dock_widget(&self, app: &AppHandle, side: &str) {
