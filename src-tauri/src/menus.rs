@@ -46,17 +46,17 @@ pub fn setup_system_tray(app: &AppHandle, core: AppCore) -> tauri::Result<()> {
     let title = MenuItem::with_id(
         app,
         "tray_title",
-        format!("什亭额度挂件 v{APP_VERSION} (Rust)"),
+        format!("什亭额度挂件 v{APP_VERSION}"),
         false,
         None::<&str>,
     )?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let open_panel = MenuItem::with_id(app, "tray_settings", "打开控制面板", true, None::<&str>)?;
-    let recall = MenuItem::with_id(app, "tray_recall", "唤回 / 显示挂件", true, None::<&str>)?;
+    let recall = MenuItem::with_id(app, "tray_recall", "显示挂件", true, None::<&str>)?;
     let refresh = MenuItem::with_id(
         app,
         "tray_refresh",
-        "立即刷新三端用量与额度",
+        "立即刷新额度与用量",
         true,
         None::<&str>,
     )?;
@@ -64,19 +64,19 @@ pub fn setup_system_tray(app: &AppHandle, core: AppCore) -> tauri::Result<()> {
     let check_upd = MenuItem::with_id(
         app,
         "tray_update",
-        "检查 GitHub Release 更新",
+        "检查更新",
         true,
         None::<&str>,
     )?;
     let open_expr = MenuItem::with_id(
         app,
         "tray_open_expr",
-        "打开表情差分目录",
+        "打开表情素材目录",
         true,
         None::<&str>,
     )?;
     let sep3 = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "tray_quit", "退出挂件", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "tray_quit", "退出", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
@@ -107,7 +107,7 @@ pub fn setup_system_tray(app: &AppHandle, core: AppCore) -> tauri::Result<()> {
     }
 
     let core_click = core.clone();
-    let core_menu = core.clone();
+    // 菜单点击统一由 main.rs 的 App 级 on_menu_event 单点分发，避免与托盘监听器双触发导致开关项互相抵消
     builder
         .on_tray_icon_event(move |tray, event| {
             if let TrayIconEvent::DoubleClick {
@@ -124,9 +124,6 @@ pub fn setup_system_tray(app: &AppHandle, core: AppCore) -> tauri::Result<()> {
                     open_settings_window(tray.app_handle(), &core_click);
                 }
             }
-        })
-        .on_menu_event(move |app, event| {
-            handle_menu_action(app, &core_menu, event.id().as_ref());
         })
         .build(app)?;
 
@@ -145,45 +142,45 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
     };
 
     let build_res: tauri::Result<Menu<tauri::Wry>> = (|| {
-        let header = MenuItem::with_id(app, "ctx_hdr", "什亭额度挂件 · 快捷菜单", false, None::<&str>)?;
+        let header = MenuItem::with_id(app, "ctx_hdr", "什亭额度挂件", false, None::<&str>)?;
         let sep1 = PredefinedMenuItem::separator(app)?;
-        let open_panel = MenuItem::with_id(app, "ctx_settings", "打开独立控制面板", true, None::<&str>)?;
+        let open_panel = MenuItem::with_id(app, "ctx_settings", "打开控制面板", true, None::<&str>)?;
 
-        // 角色与日夜样式子菜单
+        // 角色与主题子菜单
         let char_sub = Submenu::with_items(
             app,
-            "角色与日夜样式",
+            "角色与主题",
             true,
             &[
-                &CheckMenuItem::with_id(app, "char_auto", "自动跟随日夜（白天阿罗娜 / 夜晚普拉娜）", true, cfg.character_mode == "auto", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "char_arona", "始终阿罗娜 (A.R.O.N.A)", true, cfg.character_mode == "arona", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "char_plana", "始终普拉娜 (P.L.A.N.A)", true, cfg.character_mode == "plana", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "char_auto", "跟随日夜自动切换", true, cfg.character_mode == "auto", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "char_arona", "始终显示阿罗娜", true, cfg.character_mode == "arona", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "char_plana", "始终显示普拉娜", true, cfg.character_mode == "plana", None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
-                &CheckMenuItem::with_id(app, "theme_active", "主题源：跟随前台焦点 Harness（推荐）", true, cfg.theme_source_mode == "active_harness", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_agy", "主题源：锁定跟随 Antigravity", true, cfg.theme_source_mode == "antigravity", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_codex", "主题源：锁定跟随 Codex", true, cfg.theme_source_mode == "codex", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_dsh", "主题源：锁定跟随 DeepSeek Harness", true, cfg.theme_source_mode == "deepseek", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_sys", "主题源：跟随系统深浅色", true, cfg.theme_source_mode == "system", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "theme_active", "主题跟随当前窗口", true, cfg.theme_source_mode == "active_harness", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "theme_agy", "主题跟随 Antigravity", true, cfg.theme_source_mode == "antigravity", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "theme_codex", "主题跟随 Codex", true, cfg.theme_source_mode == "codex", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "theme_dsh", "主题跟随 DeepSeek", true, cfg.theme_source_mode == "deepseek", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "theme_sys", "主题跟随系统", true, cfg.theme_source_mode == "system", None::<&str>)?,
             ],
         )?;
 
         // 渲染模式子菜单
         let render_sub = Submenu::with_items(
             app,
-            "渲染模式",
+            "渲染方式",
             true,
             &[
-                &CheckMenuItem::with_id(app, "render_spine", "Spine 动态骨骼（默认）", true, cfg.render_mode == "spine", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "render_2d", "2D 自定义表情差分包", true, cfg.render_mode == "sprite2d", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "render_spine", "Spine 动态骨骼", true, cfg.render_mode == "spine", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "render_2d", "2D 静态差分", true, cfg.render_mode == "sprite2d", None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
-                &MenuItem::with_id(app, "ctx_open_expr", "打开差分素材目录 (expressions/)", true, None::<&str>)?,
+                &MenuItem::with_id(app, "ctx_open_expr", "打开表情素材目录", true, None::<&str>)?,
             ],
         )?;
 
         let host_follow = CheckMenuItem::with_id(
             app,
             "toggle_display_mode",
-            "窗口跟随模式（关闭为桌面常驻）",
+            "跟随应用窗口",
             true,
             cfg.display_mode == "host",
             None::<&str>,
@@ -191,7 +188,7 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
         let compact_bar = CheckMenuItem::with_id(
             app,
             "toggle_compact",
-            "底部常驻紧凑额度条",
+            "底部额度条",
             true,
             cfg.compact_bar_visible,
             None::<&str>,
@@ -200,15 +197,15 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
         // 台词语言子菜单
         let dlg_sub = Submenu::with_items(
             app,
-            "台词显示语言",
+            "台词语言",
             true,
             &[
-                &CheckMenuItem::with_id(app, "dlg_auto", format!("跟随系统（当前：{sys_lang_label}）"), true, cfg.dialogue_lang == "auto", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "dlg_zh", "中文 (ZH)", true, cfg.dialogue_lang == "zh", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "dlg_jp", "日本語 (JP)", true, cfg.dialogue_lang == "jp", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "dlg_en", "English (EN)", true, cfg.dialogue_lang == "en", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "dlg_auto", format!("跟随系统 · {sys_lang_label}"), true, cfg.dialogue_lang == "auto", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "dlg_zh", "中文", true, cfg.dialogue_lang == "zh", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "dlg_jp", "日本語", true, cfg.dialogue_lang == "jp", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "dlg_en", "English", true, cfg.dialogue_lang == "en", None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
-                &CheckMenuItem::with_id(app, "toggle_idle_chat", "空闲自动闲聊气泡", true, cfg.idle_chatter_enabled, None::<&str>)?,
+                &CheckMenuItem::with_id(app, "toggle_idle_chat", "待机随机台词", true, cfg.idle_chatter_enabled, None::<&str>)?,
             ],
         )?;
 
@@ -218,17 +215,17 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
             "角色语音",
             true,
             &[
-                &CheckMenuItem::with_id(app, "toggle_voice", "开启角色语音", true, cfg.voice_enabled, None::<&str>)?,
+                &CheckMenuItem::with_id(app, "toggle_voice", "开启语音", true, cfg.voice_enabled, None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
-                &CheckMenuItem::with_id(app, "voice_jp", "日语原声 (JP)", true, cfg.voice_lang != "zh", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "voice_zh", "中文配音 (ZH，缺省回退日语)", true, cfg.voice_lang == "zh", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "voice_jp", "日语配音", true, cfg.voice_lang != "zh", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "voice_zh", "中文配音", true, cfg.voice_lang == "zh", None::<&str>)?,
             ],
         )?;
 
         let click_through = CheckMenuItem::with_id(
             app,
             "toggle_click_through",
-            format!("鼠标穿透（{} 恢复）", cfg.unblock_shortcut),
+            format!("鼠标穿透 · {} 恢复", cfg.unblock_shortcut),
             true,
             cfg.click_through,
             None::<&str>,
@@ -237,10 +234,10 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
         let dock_l = MenuItem::with_id(app, "dock_left", "停靠左下角", true, None::<&str>)?;
         let dock_r = MenuItem::with_id(app, "dock_right", "停靠右下角", true, None::<&str>)?;
         let reset_pos = MenuItem::with_id(app, "reset_pos", "重置位置", true, None::<&str>)?;
-        let refresh = MenuItem::with_id(app, "ctx_refresh", "刷新三端用量与额度", true, None::<&str>)?;
+        let refresh = MenuItem::with_id(app, "ctx_refresh", "刷新额度与用量", true, None::<&str>)?;
         let sep3 = PredefinedMenuItem::separator(app)?;
-        let hide = MenuItem::with_id(app, "ctx_hide", "暂时隐藏挂件（快捷键可唤回）", true, None::<&str>)?;
-        let quit = MenuItem::with_id(app, "ctx_quit", "退出挂件", true, None::<&str>)?;
+        let hide = MenuItem::with_id(app, "ctx_hide", "隐藏挂件", true, None::<&str>)?;
+        let quit = MenuItem::with_id(app, "ctx_quit", "退出", true, None::<&str>)?;
 
         Menu::with_items(
             app,

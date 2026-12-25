@@ -38,7 +38,7 @@ impl DialogueCatalog {
         Self { specs }
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn from_json_str(raw: &str) -> Self {
         let mut specs = HashMap::new();
         if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(raw) {

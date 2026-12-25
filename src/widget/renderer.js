@@ -61,6 +61,7 @@ import { spine } from "/vendor/spine-player.js";
   let idleChatterTimer = null;
   let startupGreetTimer = null;
   let hasGreetedStartup = false;
+  let startupGreetPending = false;
   const lastSceneEntryId = new Map();
   const lastEventSpeechAt = new Map();
 
@@ -75,19 +76,23 @@ import { spine } from "/vendor/spine-player.js";
   let eyeControlDisabled = false;
   let webglRecoveryPending = false;
 
-  // 拖拽 / 抚摸 / 穿透命中
+  // 拖拽 / 抚摸 / 穿透命中 / 靠边弹窗避让
   let pointerState = null;
   let hoverCount = 0;
   let hoverTime = 0;
   let lastPetAt = 0;
   let lastHit = null;
+  let placementMetrics = null;
+  let lastReportedAnchorKey = "";
+  let popoverLayoutRaf = 0;
 
-  // WebAudio 双语语音播放管理器
+  // WebAudio 双语语音播放管理器（带 playSeq 异步代次取消锁，防止切人时旧音频解码完串台播放）
   const VoiceAudio = {
     ctx: null,
     gain: null,
     buffers: new Map(),
     currentSource: null,
+    playSeq: 0,
 
     ensureInit(volume) {
       if (!this.ctx) {
@@ -106,7 +111,7 @@ import { spine } from "/vendor/spine-player.js";
       return true;
     },
 
-    stop() {
+    stopSourceOnly() {
       if (this.currentSource) {
         try {
           this.currentSource.stop();
@@ -115,18 +120,27 @@ import { spine } from "/vendor/spine-player.js";
       }
     },
 
+    stop() {
+      this.playSeq += 1;
+      this.stopSourceOnly();
+    },
+
     async play(url, volume) {
       if (!url || !this.ensureInit(volume)) return { played: false, durationMs: 0 };
+      const seq = ++this.playSeq;
+      this.stopSourceOnly();
       try {
         let buffer = this.buffers.get(url);
         if (!buffer) {
           const resp = await fetch(url);
-          if (!resp.ok) return { played: false, durationMs: 0 };
+          if (!resp.ok || seq !== this.playSeq) return { played: false, durationMs: 0 };
           const arr = await resp.arrayBuffer();
+          if (seq !== this.playSeq) return { played: false, durationMs: 0 };
           buffer = await this.ctx.decodeAudioData(arr);
           this.buffers.set(url, buffer);
         }
-        this.stop();
+        if (seq !== this.playSeq) return { played: false, durationMs: 0 };
+        this.stopSourceOnly();
         const src = this.ctx.createBufferSource();
         src.buffer = buffer;
         src.connect(this.gain);
@@ -282,10 +296,14 @@ import { spine } from "/vendor/spine-player.js";
     speechOpen = true;
     speechBubbleEl.setAttribute("aria-hidden", "false");
     speechBubbleEl.hidden = false;
+    updatePopoverAvoidance();
     if (!wasOpen) {
       void speechBubbleEl.offsetWidth;
       requestAnimationFrame(() => {
-        if (speechOpen) speechBubbleEl.dataset.open = "true";
+        if (speechOpen) {
+          speechBubbleEl.dataset.open = "true";
+          updatePopoverAvoidance();
+        }
       });
     } else {
       speechBubbleEl.dataset.open = "true";
@@ -299,6 +317,7 @@ import { spine } from "/vendor/spine-player.js";
     const updated = resolveDialogueText(speechTextObj, snapshot?.dialogueLang);
     if (updated) {
       speechTextEl.textContent = updated;
+      schedulePopoverAvoidance();
     }
   }
 
@@ -413,24 +432,151 @@ import { spine } from "/vendor/spine-player.js";
     clearTimeout(hideAnimTimer);
     bubbleEl.setAttribute("aria-hidden", String(!open));
     if (open) {
-      // 详细面板展开时自动收起台词气泡，保持头顶单层清爽
+      // 详细面板展开时自动收起台词气泡，保持单层清爽
       hideSpeechBubble(true);
       bubbleEl.hidden = false;
+      updatePopoverAvoidance();
       void bubbleEl.offsetWidth;
       requestAnimationFrame(() => {
-        if (lastBubbleOpen) bubbleEl.dataset.open = "true";
+        if (lastBubbleOpen) {
+          bubbleEl.dataset.open = "true";
+          updatePopoverAvoidance();
+        }
       });
     } else {
       bubbleEl.dataset.open = "false";
       const waitMs = immediate || snapshot?.config?.reducedMotion ? 0 : 180;
       if (waitMs === 0) {
         bubbleEl.hidden = true;
+        window.dispatchEvent(new CustomEvent("shittim-layout-changed"));
       } else {
         hideAnimTimer = setTimeout(() => {
-          if (!lastBubbleOpen) bubbleEl.hidden = true;
+          if (!lastBubbleOpen) {
+            bubbleEl.hidden = true;
+            window.dispatchEvent(new CustomEvent("shittim-layout-changed"));
+          }
         }, waitMs);
       }
     }
+  }
+
+  // ==================== 人物可见锚定框、2D 留白收紧与靠边弹窗智能避让 ====================
+  function measureAnchorRect() {
+    if (!stageWrap || stageWrap.hidden) return null;
+    const sr = stageWrap.getBoundingClientRect();
+    if (sr.width <= 1 || sr.height <= 1) return null;
+    let left = sr.left;
+    let top = sr.top;
+    let right = sr.right;
+    let bottom = sr.bottom;
+
+    if (compactBar && !compactBar.hidden) {
+      const cr = compactBar.getBoundingClientRect();
+      if (cr.width > 1 && cr.height > 1) {
+        left = Math.min(left, cr.left);
+        top = Math.min(top, cr.top);
+        right = Math.max(right, cr.right);
+        bottom = Math.max(bottom, cr.bottom);
+      }
+    }
+
+    return {
+      x: Math.round(left),
+      y: Math.round(top),
+      width: Math.round(right - left),
+      height: Math.round(bottom - top),
+    };
+  }
+
+  function syncStageDimensions() {
+    const charW = Math.max(140, Math.min(360, Number(snapshot?.config?.scale) || 210));
+    if (
+      activeRenderMode === "sprite2d" &&
+      sprite2dImg &&
+      !sprite2dImg.hidden &&
+      sprite2dImg.naturalWidth > 0 &&
+      sprite2dImg.naturalHeight > 0
+    ) {
+      const ratio = sprite2dImg.naturalHeight / sprite2dImg.naturalWidth;
+      const fittedH = Math.round(
+        Math.max(charW * 0.65, Math.min(charW * 1.42, charW * ratio))
+      );
+      stageWrap.style.height = `${fittedH}px`;
+    } else {
+      stageWrap.style.height = "";
+    }
+    schedulePopoverAvoidance();
+  }
+
+  function updatePopoverAvoidance() {
+    popoverLayoutRaf = 0;
+    const anchor = measureAnchorRect();
+    if (anchor) {
+      rootEl.style.setProperty("--anchor-top", `${anchor.y}px`);
+      rootEl.style.setProperty("--anchor-bottom", `${anchor.y + anchor.height}px`);
+      const anchorKey = `${anchor.x},${anchor.y},${anchor.width},${anchor.height}`;
+      if (anchorKey !== lastReportedAnchorKey) {
+        lastReportedAnchorKey = anchorKey;
+        if (typeof api.reportAnchorRect === "function") {
+          api.reportAnchorRect(anchor);
+        }
+      }
+    }
+
+    const activePop =
+      !bubbleEl.hidden ? bubbleEl : !speechBubbleEl.hidden ? speechBubbleEl : null;
+    const isHud = activePop === bubbleEl;
+    const popW = activePop
+      ? Math.max(activePop.offsetWidth || 0, isHud ? 302 : 96)
+      : 302;
+    const popH = activePop
+      ? Math.max(activePop.offsetHeight || 0, isHud ? 210 : 54)
+      : 210;
+
+    const spaceTop =
+      typeof placementMetrics?.spaceTop === "number" ? placementMetrics.spaceTop : 280;
+    const spaceBottom =
+      typeof placementMetrics?.spaceBottom === "number" ? placementMetrics.spaceBottom : 280;
+    const needed = popH + 10;
+    const side = spaceTop < needed && spaceBottom > spaceTop ? "bottom" : "top";
+    rootEl.dataset.popoverSide = side;
+
+    const availVert = side === "bottom" ? Math.min(spaceBottom, 274) : Math.min(spaceTop, 274);
+    const hudBodyMax = Math.round(Math.max(108, Math.min(204, availVert - 82)));
+    rootEl.style.setProperty("--hud-body-max-h", `${hudBodyMax}px`);
+
+    const winW = Math.max(window.innerWidth || 0, placementMetrics?.windowWidth || 418);
+    const workW = placementMetrics?.workWidth || winW;
+    const centerScreenX =
+      typeof placementMetrics?.anchorCenterScreenX === "number"
+        ? placementMetrics.anchorCenterScreenX
+        : workW / 2;
+
+    const edgePad = 6;
+    const desiredLeft = centerScreenX - popW / 2;
+    const desiredRight = centerScreenX + popW / 2;
+    let shiftX = 0;
+    if (desiredLeft < edgePad) {
+      shiftX = edgePad - desiredLeft;
+    } else if (desiredRight > workW - edgePad) {
+      shiftX = workW - edgePad - desiredRight;
+    }
+    const maxWindowShift = Math.max(0, (winW - popW) / 2 - 18);
+    shiftX = Math.max(-maxWindowShift, Math.min(maxWindowShift, shiftX));
+    const roundedShift = Math.round(shiftX);
+    rootEl.style.setProperty("--popover-shift-x", `${roundedShift}px`);
+
+    const sbW = !speechBubbleEl.hidden ? speechBubbleEl.offsetWidth || popW : popW;
+    const maxTail = Math.max(0, sbW / 2 - 22);
+    const tailShift = Math.round(Math.max(-maxTail, Math.min(maxTail, -roundedShift)));
+    rootEl.style.setProperty("--tail-shift-x", `${tailShift}px`);
+
+    window.dispatchEvent(new CustomEvent("shittim-layout-changed"));
+  }
+
+  function schedulePopoverAvoidance() {
+    if (popoverLayoutRaf) return;
+    popoverLayoutRaf = window.requestAnimationFrame(updatePopoverAvoidance);
   }
 
   // ==================== Spine 骨骼初始化、眼神追踪与表情 ====================
@@ -556,6 +702,13 @@ import { spine } from "/vendor/spine-player.js";
         alpha: true,
         showControls: false,
         preserveDrawingBuffer: false,
+        // 收紧 SpinePlayer 默认 10% viewport padding，减少人物四周透明内边距
+        viewport: {
+          padLeft: "2%",
+          padRight: "2%",
+          padTop: "2%",
+          padBottom: "2%",
+        },
         success: (instance) => {
           instance.setAnimation(spec.idleAnimationName, true);
           spineSkeleton = instance.skeleton;
@@ -658,6 +811,8 @@ import { spine } from "/vendor/spine-player.js";
       : `${rawUrl}?t=${encodeURIComponent(snapshot?.assetToken || "")}`;
     if (sprite2dImg.getAttribute("src") !== finalUrl) {
       sprite2dImg.setAttribute("src", finalUrl);
+    } else {
+      syncStageDimensions();
     }
   }
 
@@ -677,6 +832,7 @@ import { spine } from "/vendor/spine-player.js";
       spineContainer.hidden = true;
       sprite2dImg.hidden = false;
       syncSprite2dImage();
+      syncStageDimensions();
       return;
     }
 
@@ -686,6 +842,7 @@ import { spine } from "/vendor/spine-player.js";
       activeRenderMode = "spine";
       mountSpineCharacter(spec);
     }
+    syncStageDimensions();
   }
 
   async function handleCharacterSpeakClick() {
@@ -756,15 +913,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: cfg.manualFiveHour,
         v2: cfg.manualWeekly,
         hasSecond: true,
-        label1: "5 小时（手动）",
-        label2: "1 周（手动）",
+        label1: "5 小时",
+        label2: "1 周",
         short1: "5H",
         short2: "1W",
-        tag: "手动校准",
+        tag: "手动记录",
         todayTok,
         weekTok,
         todaySteps,
-        caption: "当前为手动校准剩余 % · 可在控制面板随时调整",
+        caption: "当前使用手动填写的剩余额度",
       };
     }
 
@@ -780,13 +937,13 @@ import { spine } from "/vendor/spine-player.js";
         label2: agyQ.model2Label || "1 周",
         short1: "5H",
         short2: "1W",
-        tag: agyQ.stale ? "CDP 缓存" : "CDP 已同步",
+        tag: agyQ.stale ? "缓存" : "已同步",
         todayTok,
         weekTok,
         todaySteps,
         caption: agyQ.stale
-          ? "Antigravity 本机 CDP 缓存 · 点 ↻ 可立即刷新"
-          : "Antigravity 本机 CDP 实时同步 · 127.0.0.1 纯只读",
+          ? "显示缓存额度，点右上角 ↻ 刷新"
+          : "已自动同步 Antigravity 实时额度",
       };
     }
 
@@ -798,15 +955,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: budgetPct,
         v2: null,
         hasSecond: false,
-        label1: `日预算余量 (${fmtCompactTok(budget)})`,
+        label1: `日预算 ${fmtCompactTok(budget)}`,
         label2: "",
         short1: "AGY",
         short2: "",
-        tag: `日预算 ${fmtCompactTok(budget)}`,
+        tag: "日预算",
         todayTok,
         weekTok,
         todaySteps,
-        caption: `今日已用 ${fmtCompactTok(todayTok)} · 纯本地日志实时换算`,
+        caption: `今日已用 ${fmtCompactTok(todayTok)}`,
       };
     }
 
@@ -820,13 +977,13 @@ import { spine } from "/vendor/spine-player.js";
       label2: "",
       short1: "AGY",
       short2: "",
-      tag: cdpOnlineNoCache ? "CDP 待点 ↻" : "纯本地日志",
+      tag: cdpOnlineNoCache ? "待刷新" : "本地统计",
       todayTok,
       weekTok,
       todaySteps,
       caption: cdpOnlineNoCache
-        ? "已连上本机 CDP · 点右上角 ↻ 即可一键刷新 5H/1W 剩余 %"
-        : "纯本地统计 · 带 --remote-debugging-port=9222 启动 AGY 可同步剩余 %",
+        ? "已连接端口，点右上角 ↻ 同步剩余额度"
+        : "未开启同步端口，可在控制面板一键配置",
     };
   }
 
@@ -845,15 +1002,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: codexQ.fiveHour ?? null,
         v2: codexQ.weekly ?? null,
         hasSecond: codexQ.weekly !== null,
-        label1: codexQ.model1Label || "5 小时窗口",
-        label2: codexQ.model2Label || "1 周窗口",
+        label1: codexQ.model1Label || "5 小时",
+        label2: codexQ.model2Label || "1 周",
         short1: "5H",
         short2: "1W",
-        tag: "官方日志",
+        tag: "已同步",
         todayTok,
         weekTok,
         todaySteps,
-        caption: "Codex 本地日志 rate_limits 剩余额度 · 纯净只读",
+        caption: "已读取 Codex 本地剩余额度",
       };
     }
 
@@ -865,15 +1022,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: budgetPct,
         v2: null,
         hasSecond: false,
-        label1: `Codex 日预算余量 (${fmtCompactTok(budget)})`,
+        label1: `日预算 ${fmtCompactTok(budget)}`,
         label2: "",
         short1: "CDX",
         short2: "",
-        tag: `日预算 ${fmtCompactTok(budget)}`,
+        tag: "日预算",
         todayTok,
         weekTok,
         todaySteps,
-        caption: `今日已用 ${fmtCompactTok(todayTok)} · 纯本地日志实时换算`,
+        caption: `今日已用 ${fmtCompactTok(todayTok)}`,
       };
     }
 
@@ -886,11 +1043,11 @@ import { spine } from "/vendor/spine-player.js";
       label2: "",
       short1: "CDX",
       short2: "",
-      tag: "纯本地日志",
+      tag: "本地统计",
       todayTok,
       weekTok,
       todaySteps,
-      caption: "有官方 rate_limits 时自动显示剩余 % · 也可在面板设日预算",
+      caption: "检测到限额或设置日预算后将显示进度条",
     };
   }
 
@@ -915,6 +1072,7 @@ import { spine } from "/vendor/spine-player.js";
     rootEl.style.setProperty("--char-width", `${cfg.scale || 210}px`);
     rootEl.dataset.state = snapshot.state || "idle";
     rootEl.dataset.reducedMotion = String(Boolean(cfg.reducedMotion));
+    syncStageDimensions();
 
     // 三端筛选标签高亮与在线绿点
     const runningList = snapshot.harnesses?.running || [];
@@ -996,6 +1154,7 @@ import { spine } from "/vendor/spine-player.js";
       $("toastMain").textContent = toastData.main || "";
       $("toastDetail").textContent = toastData.detail || "";
       $("toastMeta").textContent = toastData.meta || "";
+      schedulePopoverAvoidance();
       return;
     }
 
@@ -1025,7 +1184,7 @@ import { spine } from "/vendor/spine-player.js";
       };
 
       if (selectedHarness === "all") {
-        $("hudTitle").textContent = "额度与余量 · 总览";
+        $("hudTitle").textContent = "额度总览";
         $("quotaOverview").hidden = false;
         $("quotaSingle").hidden = true;
         $("quotaNoPlan").hidden = true;
@@ -1033,10 +1192,10 @@ import { spine } from "/vendor/spine-player.js";
         renderOverviewGroup("ovAgy", agy);
         renderOverviewGroup("ovCodex", codex);
 
-        $("quotaCaption").textContent = "有官方 % 或日预算时显示余量条 · DSH 请看第 2 页";
+        $("quotaCaption").textContent = "开启同步或设置日预算后显示进度条";
       } else if (selectedHarness === "deepseek") {
         const dshBucket = getActiveLedgerBucket("deepseek");
-        $("hudTitle").textContent = "DeepSeek · 无 Token Plan";
+        $("hudTitle").textContent = "用量计费";
         $("quotaOverview").hidden = true;
         $("quotaSingle").hidden = true;
         $("quotaNoPlan").hidden = false;
@@ -1044,7 +1203,7 @@ import { spine } from "/vendor/spine-player.js";
         $("quotaCaption").textContent = "";
       } else {
         const q = selectedHarness === "codex" ? codex : agy;
-        $("hudTitle").textContent = `${HARNESS_LABELS[selectedHarness]} · ${q.mode === "percent" ? "剩余额度" : "实时概况"}`;
+        $("hudTitle").textContent = q.mode === "percent" ? "剩余额度" : "实时概况";
         $("quotaOverview").hidden = true;
         $("quotaSingle").hidden = false;
         $("quotaNoPlan").hidden = true;
@@ -1094,29 +1253,30 @@ import { spine } from "/vendor/spine-player.js";
         },
       }[usagePeriod];
 
-      $("hudTitle").textContent = "Token 消耗统计";
+      $("hudTitle").textContent = "用量统计";
       $("pageUsage").hidden = false;
       $("usagePeriodLabel").textContent = periodMeta.title;
       $("usageSteps").textContent = `${periodMeta.steps || 0} 步`;
       $("usageTotal").textContent = `${fmtNum(periodMeta.tokens?.total)} tok`;
       $("usageDetail").textContent = `预估 ${fmtCost(periodMeta.cost)} · 缓存命中 ${fmtHit(periodMeta.hit)}`;
-      $("usageBreakdown").textContent = `输入 ${fmtNum(periodMeta.tokens?.prompt)} · 缓存 ${fmtNum(periodMeta.tokens?.cache)} · 输出 ${fmtNum(periodMeta.tokens?.output)}（点此切周期）`;
+      $("usageBreakdown").textContent = `输入 ${fmtNum(periodMeta.tokens?.prompt)} · 缓存 ${fmtNum(periodMeta.tokens?.cache)} · 输出 ${fmtNum(periodMeta.tokens?.output)} · 点击切周期`;
     } else {
       const bucket = getActiveLedgerBucket(selectedHarness);
       const r = bucket.latest;
-      $("hudTitle").textContent = `运行态与最近步骤`;
+      $("hudTitle").textContent = "运行状态";
       $("pageLatest").hidden = false;
       $("rtAgy").classList.toggle("online", runningList.includes("antigravity"));
       $("rtCodex").classList.toggle("online", runningList.includes("codex"));
       $("rtDsh").classList.toggle("online", runningList.includes("deepseek"));
       $("latestTotal").textContent = r ? `${fmtNum(r.tokens?.total)} tok` : "—";
       $("latestDetail").textContent = r
-        ? `[${HARNESS_LABELS[r.harness] || r.harness}] 输入 ${fmtNum(r.tokens?.input)} · 缓存 ${fmtNum(r.tokens?.cache)} · 输出 ${fmtNum(r.tokens?.output)}`
-        : "等待三端本机产生新的模型步骤记录";
+        ? `${HARNESS_LABELS[r.harness] || r.harness} · 输入 ${fmtNum(r.tokens?.input)} · 输出 ${fmtNum(r.tokens?.output)}`
+        : "暂无新的模型调用记录";
       $("latestMeta").textContent = r
-        ? `记录时间 ${new Date(r.timestamp).toLocaleTimeString()} · 严守不保存正文红线`
-        : "只读扫描 Antigravity / Codex / DSH 本地纯数值字段";
+        ? `更新时间 ${new Date(r.timestamp).toLocaleTimeString()}`
+        : "仅统计本地用量数据，不读取对话内容";
     }
+    schedulePopoverAvoidance();
   }
 
   function switchPage(delta) {
@@ -1190,13 +1350,13 @@ import { spine } from "/vendor/spine-player.js";
   });
   $("btnRefresh").addEventListener("click", async (e) => {
     e.stopPropagation();
-    showToast("正在刷新…", "同步中", "正在扫描三端本机日志并刷新剩余额度", "", 0);
+    showToast("正在刷新", "同步中…", "正在更新本地用量与剩余额度", "", 0);
     const [, qRes] = await Promise.all([api.refreshLogs(), api.refreshQuota()]);
     showToast(
       qRes?.ok ? "刷新完成" : "刷新提示",
       qRes?.ok ? "已同步" : "未获取",
       qRes?.message || "",
-      "纯本地读取 · 不触碰 OAuth",
+      "",
       3200
     );
   });
@@ -1306,6 +1466,19 @@ import { spine } from "/vendor/spine-player.js";
     }
   });
 
+  sprite2dImg.addEventListener("load", () => {
+    syncStageDimensions();
+  });
+
+  if (typeof ResizeObserver === "function") {
+    const layoutObserver = new ResizeObserver(() => schedulePopoverAvoidance());
+    layoutObserver.observe(stageWrap);
+    layoutObserver.observe(compactBar);
+    layoutObserver.observe(bubbleEl);
+    layoutObserver.observe(speechBubbleEl);
+  }
+  window.addEventListener("resize", () => schedulePopoverAvoidance());
+
   // 透明窗口精准穿透命中检测
   window.addEventListener("mousemove", (e) => {
     const active = Boolean(e.target && e.target.closest && e.target.closest(".interactive"));
@@ -1335,6 +1508,9 @@ import { spine } from "/vendor/spine-player.js";
       VoiceAudio.stop();
     }
     snapshot = next;
+    if (next.placement) {
+      placementMetrics = next.placement;
+    }
     if (next.config?.bubblePage && PAGES.includes(next.config.bubblePage)) {
       selectedPage = next.config.bubblePage;
     }
@@ -1344,6 +1520,11 @@ import { spine } from "/vendor/spine-player.js";
 
     const charChanged = Boolean(next.characterSpec && next.characterSpec.id !== prevCharId);
     if (charChanged) {
+      // 角色变化时立即掐断旧角色语音与气泡，防止串台
+      if (prevCharId) {
+        VoiceAudio.stop();
+        hideSpeechBubble(true);
+      }
       transient2dExprCode = null;
       syncCharacterVisual(true);
     } else {
@@ -1366,15 +1547,21 @@ import { spine } from "/vendor/spine-player.js";
 
     if (!hasGreetedStartup) {
       hasGreetedStartup = true;
+      startupGreetPending = true;
       clearTimeout(startupGreetTimer);
       startupGreetTimer = setTimeout(() => {
+        startupGreetPending = false;
         void speakScene("startup", { playAudio: true, interruptHud: false });
       }, 700);
     } else if (charChanged && prevCharId) {
-      clearTimeout(startupGreetTimer);
-      startupGreetTimer = setTimeout(() => {
-        void speakScene("startup", { playAudio: true, interruptHud: false });
-      }, 360);
+      // 若首次开机问候尚未触发，顺延改由最新角色完成这唯一一次问候；运行中自动换人则静默无缝切换
+      if (startupGreetPending) {
+        clearTimeout(startupGreetTimer);
+        startupGreetTimer = setTimeout(() => {
+          startupGreetPending = false;
+          void speakScene("startup", { playAudio: true, interruptHud: false });
+        }, 420);
+      }
     } else if (prevPersistent && next.persistentState !== prevPersistent) {
       if (
         next.persistentState === "thinking" ||
@@ -1393,6 +1580,13 @@ import { spine } from "/vendor/spine-player.js";
   }
 
   api.onSnapshot((data) => applySnapshot(data));
+  if (typeof api.onPlacement === "function") {
+    api.onPlacement((metrics) => {
+      if (!metrics) return;
+      placementMetrics = metrics;
+      schedulePopoverAvoidance();
+    });
+  }
   api.onCursor((pos) => {
     if (pos && typeof pos.x === "number" && typeof pos.y === "number") {
       updateEyeLookAt(pos.x, pos.y);
@@ -1408,10 +1602,10 @@ import { spine } from "/vendor/spine-player.js";
     if (!bubbleClosed && snapshot.config.bubbleEnabled) {
       const hName = HARNESS_LABELS[step.harness] || "本机";
       showToast(
-        `${hName} 步骤完成`,
+        `${hName} 完成`,
         `${fmtNum(step.tokens?.total)} tok`,
         `输入 ${fmtNum(step.tokens?.input)} · 输出 ${fmtNum(step.tokens?.output)}`,
-        "三端只读统计 · 绝不保存对话正文",
+        "",
         snapshot.config.bubbleAutoHideMs || 4500
       );
     }
@@ -1429,8 +1623,8 @@ import { spine } from "/vendor/spine-player.js";
     showToast(
       "发现新版本",
       `v${info.version} 已就绪`,
-      info.notes || "点击此处立即重启应用更新",
-      "已通过 SHA256 安全校验",
+      info.notes || "点击此处重启并完成更新",
+      "",
       12000,
       () => api.sendCommand("relaunch-update")
     );

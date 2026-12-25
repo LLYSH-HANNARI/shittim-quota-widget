@@ -178,9 +178,4 @@ impl HybridQuotaAdapter {
             ),
         }
     }
-
-    #[allow(dead_code)]
-    pub fn close(&mut self) {
-        self.reader.close();
-    }
 }

@@ -21,7 +21,6 @@
       --text-on-accent: #FFFFFF;
       --top-bar: linear-gradient(90deg, #128AFA 0%, #4DC2FF 72%, #FF88BC 100%);
       --btn-shadow: 0 2px 0 #0B63C4;
-      --danger: #DC2626;
     }
     :root[data-theme="night"] {
       color-scheme: dark;
@@ -39,7 +38,6 @@
       --text-on-accent: #140D2E;
       --top-bar: linear-gradient(90deg, #C2A8FF 0%, #A98BFF 62%, #6EE7FF 100%);
       --btn-shadow: 0 2px 0 rgba(10, 6, 28, 0.72);
-      --danger: #F87171;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
@@ -112,11 +110,6 @@
       color: var(--text-secondary); box-shadow: none; font-weight: 600;
     }
     .btn.is-off:hover { background: var(--accent-soft); color: var(--text-primary); }
-    .btn-danger {
-      border-color: var(--danger); background: transparent;
-      color: var(--danger); box-shadow: none;
-    }
-    .btn-danger:hover { background: rgba(220, 38, 38, 0.14); }
     .seg-group {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 7px;
     }
@@ -182,20 +175,6 @@
       border-radius: 6px; padding: 8px 10px; margin-bottom: 7px;
     }
     .update-banner.visible { display: flex; }
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(8, 12, 24, 0.6);
-      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 99;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-card {
-      width: 100%; max-width: 340px; background: var(--panel-bg);
-      border: 1px solid var(--panel-border); border-radius: 8px; padding: 14px;
-      display: flex; flex-direction: column; gap: 10px;
-    }
-    .modal-title { font-size: 14px; font-weight: 700; color: var(--danger); }
-    .modal-desc { font-size: 11.5px; color: var(--text-secondary); line-height: 1.45; }
-    .modal-check { display: flex; align-items: center; gap: 6px; font-size: 11.5px; cursor: pointer; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
     .footer {
       text-align: center; font-size: 11px; color: var(--text-muted); margin-top: 8px;
     }
@@ -205,9 +184,9 @@
   <div class="header">
     <div class="title-row">
       <img class="avatar-dot" id="headerAvatar" src="/assets/logo.png" alt="Arona" />
-      <div class="title">什亭额度挂件 <span id="verLabel" style="font-size:11px;opacity:.8;">v2.1.0</span><span class="dev-badge" id="devBadge">DEV</span></div>
+      <div class="title">什亭额度挂件 <span id="verLabel" style="font-size:11px;opacity:.8;">v2.2.0</span><span class="dev-badge" id="devBadge">DEV</span></div>
     </div>
-    <div class="subtitle">独立 Electron 透明桌宠 · Antigravity / Codex / DeepSeek Harness 三端只读监控</div>
+    <div class="subtitle">桌面透明挂件 · 监测 Antigravity / Codex / DeepSeek 用量</div>
     <div class="harness-badges" id="harnessBadges">
       <span class="h-pill" id="pillAgy"><span class="dot"></span>Antigravity</span>
       <span class="h-pill" id="pillCodex"><span class="dot"></span>Codex</span>
@@ -218,11 +197,11 @@
 
   <div class="body">
     <div class="section">
-      <div class="section-label">核心开关与角色形态</div>
+      <div class="section-label">基础设置</div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">启用什亭额度挂件</div>
-          <div class="row-desc">与什亭之匣控制面板双向实时同步；快捷键 Ctrl+Alt+S 随时唤回</div>
+          <div class="row-title">显示挂件</div>
+          <div class="row-desc">快捷键 Ctrl+Alt+S 随时唤回</div>
         </div>
         <button class="btn" id="btnEnabled">已启用</button>
       </div>
@@ -233,11 +212,11 @@
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">日夜样式自动跟随源（多端冲突仲裁）</div>
-          <div class="row-desc" id="themeSourceDesc">默认跟随当前前台焦点窗口的 Harness（切 Antigravity 黑夜变普拉娜，切 Codex 白天变阿罗娜）</div>
+          <div class="row-title">日夜主题来源</div>
+          <div class="row-desc" id="themeSourceDesc">默认跟随当前活动窗口的深浅色自动切换阿罗娜与普拉娜</div>
         </div>
         <div class="seg-group cols-5" id="themeSourceGroup" style="margin-bottom:0;">
-          <button class="seg-btn" data-ts="active_harness">焦点</button>
+          <button class="seg-btn" data-ts="active_harness">当前窗口</button>
           <button class="seg-btn" data-ts="antigravity">AGY</button>
           <button class="seg-btn" data-ts="codex">Codex</button>
           <button class="seg-btn" data-ts="deepseek">DSH</button>
@@ -245,12 +224,12 @@
         </div>
       </div>
       <div class="seg-group cols-2" id="displayModeGroup">
-        <button class="seg-btn" data-display="host">窗口跟随（框定在 Harness 内）</button>
-        <button class="seg-btn" data-display="desktop">桌面常驻（恢复桌面原位）</button>
+        <button class="seg-btn" data-display="host">跟随应用窗口</button>
+        <button class="seg-btn" data-display="desktop">桌面常驻</button>
       </div>
       <div class="slider-wrap">
         <div class="slider-head">
-          <span>挂件角色尺寸</span>
+          <span>角色尺寸</span>
           <span id="scaleVal">210 px</span>
         </div>
         <input type="range" id="scaleRange" min="140" max="360" step="5" />
@@ -258,7 +237,7 @@
       <div class="row">
         <div class="row-info">
           <div class="row-title">快速定位</div>
-          <div class="row-desc">吸附到左下/右下角或恢复默认坐标</div>
+          <div class="row-desc">快速贴靠左下、右下角或恢复默认位置</div>
         </div>
         <div class="inline-actions">
           <button class="btn is-off" id="btnDockLeft">左下</button>
@@ -269,89 +248,89 @@
     </div>
 
     <div class="section">
-      <div class="section-label">HUD 气泡与交互</div>
+      <div class="section-label">界面与交互</div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">底部常驻紧凑双额度条</div>
-          <div class="row-desc">在角色脚下常驻显示精简进度条，点击展开 3 页详细额度面板</div>
+          <div class="row-title">底部额度条</div>
+          <div class="row-desc">在角色下方显示精简额度条，点击展开详情面板</div>
         </div>
         <button class="btn" id="btnCompactBar"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">空闲自动闲聊气泡</div>
-          <div class="row-desc">空闲待机时每隔 3–6 分钟随机冒出一条原声台词气泡（静音不打扰）</div>
+          <div class="row-title">待机随机台词</div>
+          <div class="row-desc">空闲时每隔 3–6 分钟自动弹出一条静音台词气泡</div>
         </div>
         <button class="btn" id="btnIdleChatter"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">Spine 眼神追踪光标</div>
-          <div class="row-desc">阿罗娜 / 普拉娜的视线与头部随鼠标轻微跟随</div>
+          <div class="row-title">眼神跟随光标</div>
+          <div class="row-desc">角色视线与头部随鼠标移动轻微转动</div>
         </div>
         <button class="btn" id="btnEyeTrack"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">模型步骤完成提醒</div>
-          <div class="row-desc">当本机日志出现新完成步骤时触发角色表情与简短通知</div>
+          <div class="row-title">任务完成提醒</div>
+          <div class="row-desc">模型单步完成后触发角色表情和简短提示</div>
         </div>
         <button class="btn" id="btnTurnNotify"></button>
       </div>
       <div class="row">
         <div class="row-info">
           <div class="row-title">鼠标穿透</div>
-          <div class="row-desc">开启后点击直接穿过挂件；按 Ctrl+Alt+Shift+S 立即恢复</div>
+          <div class="row-desc">开启后鼠标直接穿透挂件，按 Ctrl+Alt+Shift+S 恢复</div>
         </div>
         <button class="btn" id="btnClickThrough"></button>
       </div>
       <div class="row">
         <div class="row-info">
           <div class="row-title">减少动效</div>
-          <div class="row-desc">停用悬浮动画、自动眨眼与气泡过渡以降低功耗</div>
+          <div class="row-desc">关闭悬浮动画、眨眼与过渡动画以降低资源占用</div>
         </div>
         <button class="btn" id="btnReducedMotion"></button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">随三端自启动（极轻守望 · 防重开）</div>
+      <div class="section-label">自动启动</div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">随 Antigravity / Codex / DSH 自动启动</div>
-          <div class="row-desc" id="autostartDesc">开启后注册极轻 Rust 守望（约 3MB 内存，无 GPU 占用），配合单实例互斥锁绝不重复启动</div>
+          <div class="row-title">随应用自动启动</div>
+          <div class="row-desc" id="autostartDesc">检测到勾选的应用启动时自动拉起挂件，后台仅占约 3MB 内存</div>
         </div>
         <button class="btn" id="btnAutoStartHarnesses"></button>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">触发自启动的目标 Harness</div>
+          <div class="row-title">关联应用</div>
         </div>
         <div class="check-row">
           <label class="check-item"><input type="checkbox" id="chkTargetAgy" /><span>Antigravity</span></label>
-          <label class="check-item"><input type="checkbox" id="chkTargetCodex" /><span>Codex (ChatGPT)</span></label>
-          <label class="check-item"><input type="checkbox" id="chkTargetDsh" /><span>DeepSeek Harness</span></label>
+          <label class="check-item"><input type="checkbox" id="chkTargetCodex" /><span>Codex</span></label>
+          <label class="check-item"><input type="checkbox" id="chkTargetDsh" /><span>DeepSeek</span></label>
         </div>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">三端全部关闭时自动退出挂件</div>
-          <div class="row-desc">释放 Electron 内存，下次打开任一 Harness 时自动再次拉起（桌面常驻模式不退出）</div>
+          <div class="row-title">关联应用全部关闭后自动退出</div>
+          <div class="row-desc">仅在窗口跟随模式下生效，下次打开关联应用时再自动拉起</div>
         </div>
         <button class="btn" id="btnAutoExitClosed"></button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">表情差分与渲染模式</div>
+      <div class="section-label">角色与渲染</div>
       <div class="seg-group cols-2" id="renderModeGroup">
         <button class="seg-btn" data-render="spine">Spine 动态骨骼</button>
-        <button class="seg-btn" data-render="sprite2d">2D 自定义差分包</button>
+        <button class="seg-btn" data-render="sprite2d">2D 静态差分</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">表情差分目录 (内置 35+22 张 · 支持外部覆盖)</div>
-          <div class="row-desc" id="exprPackDesc">已内置阿罗娜与普拉娜完整立绘差分，切 2D 模式即刻可用；外部目录放入同名图可覆盖热重载</div>
+          <div class="row-title">自定义表情素材</div>
+          <div class="row-desc" id="exprPackDesc">内置阿罗娜与普拉娜全套表情，放入同名图片即可自动替换</div>
         </div>
         <div class="inline-actions">
           <button class="btn is-off" id="btnOpenExprDir">打开目录</button>
@@ -361,11 +340,11 @@
     </div>
 
     <div class="section">
-      <div class="section-label">台词气泡与角色语音（默认静音）</div>
+      <div class="section-label">台词与语音</div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">台词显示语言（中 / 日 / 英）</div>
-          <div class="row-desc" id="dialogueLangDesc">默认跟随电脑系统语言；仅影响角色台词气泡与多开彩蛋文本，可与下方语音配音独立搭配</div>
+          <div class="row-title">台词语言</div>
+          <div class="row-desc" id="dialogueLangDesc">默认跟随系统语言，可与配音语言分别设置</div>
         </div>
         <div class="seg-group cols-4" id="dialogueLangGroup" style="margin-bottom:0;">
           <button class="seg-btn" data-dlang="auto">跟随系统</button>
@@ -377,13 +356,13 @@
       <div class="row">
         <div class="row-info">
           <div class="row-title">开启角色语音</div>
-          <div class="row-desc">点击、摸头、欢迎及重要状态事件自动播放内聚 .ogg 语音（待机闲聊保持静音）</div>
+          <div class="row-desc">点击、摸头及状态变化时播放语音，默认静音</div>
         </div>
         <button class="btn" id="btnVoiceEnabled"></button>
       </div>
       <div class="seg-group cols-2" id="voiceLangGroup">
-        <button class="seg-btn" data-lang="jp">日语原声 (JP)</button>
-        <button class="seg-btn" data-lang="zh">中文配音 (ZH · 缺省回退日语)</button>
+        <button class="seg-btn" data-lang="jp">日语配音</button>
+        <button class="seg-btn" data-lang="zh">中文配音</button>
       </div>
       <div class="slider-wrap">
         <div class="slider-head">
@@ -395,89 +374,89 @@
     </div>
 
     <div class="section">
-      <div class="section-label">额度数据源与安全边界</div>
+      <div class="section-label">额度同步与预算</div>
       <div class="notice-box">
-        <strong>安全红线与额度数据源：</strong>绝不触碰 OAuth Token / Cookie / auth.json / .credentials.yaml，绝不发外网请求，绝不保存聊天正文。Antigravity 通过本机 <code>127.0.0.1</code> CDP 长连接只读原生 Models 剩余 %（未带调试端口启动时自动静默降级）；Codex 只读本地日志 <code>rate_limits</code>；DSH 暂无 Token Plan 仅统计 Token 用量。
+        所有数据均在本地只读采集，不读取登录凭据，不保存对话内容。Antigravity 通过本机调试端口同步剩余额度，Codex 读取本地限额日志，DeepSeek 统计实际 Token 消耗。
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">Antigravity 本机 CDP 剩余额度同步</div>
-          <div class="row-desc" id="cdpStatusDesc">正在探测本机 CDP 连接状态…</div>
+          <div class="row-title">Antigravity 实时额度同步</div>
+          <div class="row-desc" id="cdpStatusDesc">正在检测本机同步端口…</div>
         </div>
         <button class="btn" id="btnCdpQuota"></button>
       </div>
       <div class="row row-col" id="cdpGuideRow">
         <div class="row-info">
-          <div class="row-title">一键配置启动入口（无需手写命令行）</div>
-          <div class="row-desc" id="cdpGuideHint">自动识别 Antigravity 桌面端路径，可一键修补现有快捷方式（支持随时还原）或生成独立桌面快捷方式，绝不修改宿主原生文件</div>
+          <div class="row-title">快捷方式配置</div>
+          <div class="row-desc" id="cdpGuideHint">自动识别 Antigravity 路径，可为现有快捷方式补齐启动参数或生成独立桌面图标，支持随时还原</div>
         </div>
         <div class="inline-actions" style="width:100%;">
-          <button class="btn" id="btnPatchShortcuts" style="flex:1;">一键修补现有快捷方式</button>
-          <button class="btn is-off" id="btnRestoreShortcuts" style="display:none;">还原原快捷方式</button>
+          <button class="btn" id="btnPatchShortcuts" style="flex:1;">修补现有快捷方式</button>
+          <button class="btn is-off" id="btnRestoreShortcuts" style="display:none;">还原快捷方式</button>
         </div>
         <div class="inline-actions" style="width:100%;">
-          <button class="btn is-off" id="btnCreateCdpShortcut" style="flex:1;">生成独立桌面快捷方式</button>
-          <button class="btn is-off" id="btnLaunchCdpAgy" style="flex:1;">以额度同步模式启动</button>
+          <button class="btn is-off" id="btnCreateCdpShortcut" style="flex:1;">创建桌面快捷方式</button>
+          <button class="btn is-off" id="btnLaunchCdpAgy" style="flex:1;">立即以同步模式启动</button>
         </div>
         <div id="cdpFeedbackBox" class="notice-box" style="display:none;width:100%;margin-top:4px;margin-bottom:0;"></div>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">CDP 回退探测端口（默认 9222）</div>
+          <div class="row-title">本机同步端口</div>
         </div>
         <div class="mirror-row">
-          <input type="number" class="text-input" id="cdpPortInput" min="1024" max="65535" step="1" placeholder="9222" />
-          <button class="btn" id="btnSaveCdpPort">保存端口</button>
+          <input type="number" class="text-input" id="cdpPortInput" min="1024" max="65535" step="1" placeholder="默认 9222" />
+          <button class="btn" id="btnSaveCdpPort">保存</button>
         </div>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">可选日 Token 预算（填 0 则显示纯实时用量）</div>
-          <div class="row-desc">填写每日预算（如 5000000）后，挂件按本地今日实际 Token 消耗实时换算剩余百分比条</div>
+          <div class="row-title">每日 Token 预算</div>
+          <div class="row-desc">填 0 则只显示实时消耗；设置预算后将按今日用量自动换算剩余百分比</div>
         </div>
         <div class="input-pair">
           <div class="field">
-            <label for="agyBudgetInput">Antigravity 日预算 (tok)</label>
-            <input type="number" id="agyBudgetInput" class="text-input" min="0" step="100000" placeholder="0（不设预算）" />
+            <label for="agyBudgetInput">Antigravity 日预算</label>
+            <input type="number" id="agyBudgetInput" class="text-input" min="0" step="100000" placeholder="0 表示不设预算" />
           </div>
           <div class="field">
-            <label for="codexBudgetInput">Codex 日预算 (tok)</label>
-            <input type="number" id="codexBudgetInput" class="text-input" min="0" step="100000" placeholder="0（优先官方限额）" />
+            <label for="codexBudgetInput">Codex 日预算</label>
+            <input type="number" id="codexBudgetInput" class="text-input" min="0" step="100000" placeholder="0 表示不设预算" />
           </div>
         </div>
-        <button class="btn" id="btnSaveBudgets">保存预算设置</button>
+        <button class="btn" id="btnSaveBudgets">保存预算</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">立即同步三端本地日志</div>
-          <div class="row-desc" id="refreshHint">立即重新扫描 Antigravity / Codex / DSH 本地只读日志与 Codex 限额记录</div>
+          <div class="row-title">立即刷新用量与额度</div>
+          <div class="row-desc" id="refreshHint">重新扫描本地日志并同步最新剩余额度</div>
         </div>
         <button class="btn" id="btnRefreshNow">立即刷新</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">手动记录额度覆盖</div>
-          <div class="row-desc">手动填写 5 小时 / 1 周百分比（标注为手动记录）</div>
+          <div class="row-title">手动填写剩余额度</div>
+          <div class="row-desc">开启后使用下方手动输入的 5 小时与 1 周剩余比例</div>
         </div>
         <button class="btn" id="btnManualQuota"></button>
       </div>
       <div class="row row-col" id="manualInputsWrap" style="display:none;">
         <div class="input-pair">
           <div class="field">
-            <label for="input5h">5 小时剩余 (%)</label>
+            <label for="input5h">5 小时剩余 %</label>
             <input type="number" id="input5h" class="text-input" min="0" max="100" step="1" placeholder="0-100" />
           </div>
           <div class="field">
-            <label for="input1w">1 周剩余 (%)</label>
+            <label for="input1w">1 周剩余 %</label>
             <input type="number" id="input1w" class="text-input" min="0" max="100" step="1" placeholder="0-100" />
           </div>
         </div>
-        <button class="btn" id="btnSaveManual">保存手动额度</button>
+        <button class="btn" id="btnSaveManual">保存</button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">版本更新（双层热更新）</div>
+      <div class="section-label">应用更新</div>
       <div class="update-banner" id="updateBanner">
         <div class="row-info">
           <div class="row-title" id="updateTitle">新版本已就绪</div>
@@ -487,22 +466,22 @@
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">当前版本：<span id="curVerText">v2.1.0</span></div>
-          <div class="row-desc" id="updateDesc">上次检查：尚未检查</div>
+          <div class="row-title">当前版本：<span id="curVerText">v2.2.0</span></div>
+          <div class="row-desc" id="updateDesc">尚未检查更新</div>
         </div>
         <button class="btn" id="btnCheckUpdate">检查更新</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">每 12 小时自动检查更新</div>
-          <div class="row-desc">后台校验新版本后通知重启独立挂件生效</div>
+          <div class="row-title">自动检查更新</div>
+          <div class="row-desc">每 12 小时在后台检查一次新版本</div>
         </div>
         <button class="btn" id="btnAutoUpdate"></button>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">GitHub 镜像前缀</div>
-          <div class="row-desc">留空直连；国内可填如 https://gh-proxy.com/</div>
+          <div class="row-title">下载镜像前缀</div>
+          <div class="row-desc">留空直连 GitHub，国内网络可填写镜像地址如 https://gh-proxy.com/</div>
         </div>
         <div class="mirror-row">
           <input type="text" class="text-input" id="mirrorInput" placeholder="留空直连" />
@@ -511,7 +490,7 @@
       </div>
     </div>
 
-    <div class="footer">纯独立桌面应用 · 绝不修改 Antigravity / Codex / DSH 原生文件</div>
+    <div class="footer">本地轻量桌面挂件 · 不修改任何关联应用文件</div>
   </div>
 
   <script>
@@ -540,7 +519,6 @@
       let exprPacks = null;
       let systemDialogueLang = "zh";
       let isNight = false;
-      let isStandalone = false;
       let checkingUpdate = false;
       let updateHint = "";
 
@@ -586,8 +564,8 @@
         $("pillDsh").classList.toggle("online", running.includes("deepseek"));
         const decided = themeInfo?.decidedBy || "system";
         $("pillTheme").textContent = themeInfo?.hasThemeConflict
-          ? `昼夜冲突 · 焦点:${decided}`
-          : `主题源:${decided}`;
+          ? `主题跟随：${decided}`
+          : `主题：${decided}`;
 
         document.querySelectorAll("#charModeGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.char === (cfg.characterMode || "auto"));
@@ -605,16 +583,10 @@
         if (exprPacks) {
           const ac = exprPacks.arona?.count || 0;
           const pc = exprPacks.plana?.count || 0;
-          const srcLabel =
-            exprPacks.arona?.source === "merged" || exprPacks.plana?.source === "merged"
-              ? "内置+外部覆盖"
-              : exprPacks.arona?.source === "external" || exprPacks.plana?.source === "external"
-                ? "外部自定义"
-                : "内置全量包";
           $("exprPackDesc").textContent =
             ac + pc > 0
-              ? `已就绪（${srcLabel}）：阿罗娜 ${ac} 张 / 普拉娜 ${pc} 张（修改外部图片实时热重载）`
-              : "未检测到差分图片，将自动回退 Spine 动态骨骼";
+              ? `已加载阿罗娜 ${ac} 张、普拉娜 ${pc} 张，放入同名图片可自动替换`
+              : "未检测到 2D 表情图片，将自动使用 Spine 骨骼";
         }
         const langLabels = { zh: "中文", jp: "日本語", en: "English" };
         document.querySelectorAll("#dialogueLangGroup .seg-btn").forEach((b) => {
@@ -622,8 +594,8 @@
         });
         $("dialogueLangDesc").textContent =
           (cfg.dialogueLang || "auto") === "auto"
-            ? `当前跟随系统语言（已识别：${langLabels[systemDialogueLang] || "English"}），可与下方语音配音独立搭配`
-            : `已手动锁定台词显示语言（${langLabels[cfg.dialogueLang] || cfg.dialogueLang}），与下方语音配音独立搭配`;
+            ? `当前跟随系统语言：${langLabels[systemDialogueLang] || "English"}`
+            : `当前显示语言：${langLabels[cfg.dialogueLang] || cfg.dialogueLang}`;
         document.querySelectorAll("#voiceLangGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.lang === (cfg.voiceLang || "jp"));
         });
@@ -641,7 +613,7 @@
         const cdpStatusEl = $("cdpStatusDesc");
         if (cdpStatusEl) {
           if (cfg.cdpQuotaEnabled === false) {
-            cdpStatusEl.textContent = "已关闭：当前仅使用纯本地只读日志统计";
+            cdpStatusEl.textContent = "已关闭，当前仅统计本地用量";
           } else if (
             quotaWindows &&
             quotaWindows.source === "cdp" &&
@@ -649,33 +621,33 @@
           ) {
             const h5 = quotaWindows.fiveHour !== null ? `${quotaWindows.fiveHour}%` : "—";
             const w1 = quotaWindows.weekly !== null ? `${quotaWindows.weekly}%` : "—";
-            cdpStatusEl.textContent = `● 已连接并同步（5H: ${h5} · 1W: ${w1}）`;
+            cdpStatusEl.textContent = `● 已同步 · 5H ${h5} · 1W ${w1}`;
           } else if (quotaWindows && quotaWindows.source === "cdp" && quotaWindows.online) {
-            cdpStatusEl.textContent = `● 已连上本机 ${cdpPortNum} 端口：点下方「立即刷新」或在宿主点开一次 Settings → Models 即可显示剩余 %`;
+            cdpStatusEl.textContent = `● 已连接端口 ${cdpPortNum}，点击下方「立即刷新」获取剩余额度`;
           } else {
             const agyRunning = (harnessInfo?.running || []).includes("antigravity");
             cdpStatusEl.textContent = agyRunning
-              ? `○ 未检测到本机 ${cdpPortNum} 端口（当前 Antigravity 未带调试端口启动；需彻底退出后用下方一键生成的快捷方式打开）`
-              : `○ 未检测到本机 ${cdpPortNum} 端口（可直接点击下方「以额度同步模式启动」或桌面快捷方式打开 Antigravity）`;
+              ? `○ 未检测到端口 ${cdpPortNum}，退出 Antigravity 后通过下方入口启动即可同步`
+              : `○ 未检测到端口 ${cdpPortNum}，可点击下方「立即以同步模式启动」`;
           }
         }
         const cdpGuideHintEl = $("cdpGuideHint");
         const patchedCount = Number(shortcutPatch?.patchedCount || 0);
         if ($("btnPatchShortcuts")) {
           $("btnPatchShortcuts").textContent =
-            patchedCount > 0 ? `重新修补快捷方式 (已修补 ${patchedCount} 个)` : "一键修补现有快捷方式";
+            patchedCount > 0 ? `重新修补 · 已修补 ${patchedCount} 个` : "修补现有快捷方式";
         }
         if ($("btnRestoreShortcuts")) {
           $("btnRestoreShortcuts").style.display = patchedCount > 0 ? "inline-flex" : "none";
         }
         if (cdpGuideHintEl) {
           if (patchedCount > 0) {
-            cdpGuideHintEl.textContent = `已修补 ${patchedCount} 个现有快捷方式（原参数已备份，可随时一键还原）；退出当前 Antigravity 后直接双击原图标即可自动同步`;
+            cdpGuideHintEl.textContent = `已修补 ${patchedCount} 个快捷方式，原参数已备份，重启 Antigravity 即可生效`;
           } else if (detectedAgyExe) {
-            cdpGuideHintEl.textContent = `已自动识别宿主：${detectedAgyExe}（可一键修补现有快捷方式或生成独立桌面快捷方式，绝不修改原程序）`;
+            cdpGuideHintEl.textContent = `已找到应用路径：${detectedAgyExe}`;
           } else {
             cdpGuideHintEl.textContent =
-              "自动识别 Antigravity 桌面端路径，可一键修补现有快捷方式（支持随时还原）或生成独立桌面快捷方式，绝不修改宿主原生文件";
+              "自动识别 Antigravity 路径，可为现有快捷方式补齐启动参数或创建独立桌面图标";
           }
         }
         const fbEl = $("cdpFeedbackBox");
@@ -760,7 +732,6 @@
             }
             exprPacks = d.expressionPacks || null;
             systemDialogueLang = d.systemDialogueLang || "zh";
-            isStandalone = Boolean(d.standalone);
             isNight = Boolean(d.isNight);
             render();
           }
@@ -850,8 +821,8 @@
           const r = await apiFetch("/api/cdp/create-shortcut", { method: "POST", body: "{}" });
           const d = await r.json().catch(() => null);
           cdpActionHint = d?.ok
-            ? d.message || "已在桌面生成快捷方式"
-            : d?.error || "当前运行模式暂不支持一键生成快捷方式（请使用 Tauri 便携版或 scripts/launch-antigravity-cdp.bat）";
+            ? d.message || "已在桌面创建快捷方式"
+            : d?.error || "当前模式暂不支持创建快捷方式";
         } catch (_) {
           cdpActionHint = "生成快捷方式请求失败，请检查本地服务状态";
         }
@@ -919,10 +890,10 @@
         saveConfig({ voiceVolume: Number(e.target.value) / 100 });
       });
 
-      $("btnDockLeft").addEventListener("click", () => saveConfig({ dockSide: "left", offsetX: 0, offsetY: 12 }));
-      $("btnDockRight").addEventListener("click", () => saveConfig({ dockSide: "right", offsetX: 12, offsetY: 12 }));
+      $("btnDockLeft").addEventListener("click", () => saveConfig({ dockSide: "left", offsetX: 0, offsetY: 0 }));
+      $("btnDockRight").addEventListener("click", () => saveConfig({ dockSide: "right", offsetX: 0, offsetY: 0 }));
       $("btnResetPos").addEventListener("click", () =>
-        saveConfig({ dockSide: "right", offsetX: 20, offsetY: 16, desktopX: null, desktopY: null })
+        saveConfig({ dockSide: "right", offsetX: 0, offsetY: 0, desktopX: null, desktopY: null })
       );
 
       $("btnSaveManual").addEventListener("click", () => {
@@ -933,13 +904,13 @@
 
       $("btnRefreshNow").addEventListener("click", async () => {
         $("btnRefreshNow").disabled = true;
-        $("refreshHint").textContent = "已发送刷新指令至挂件主进程...";
+        $("refreshHint").textContent = "正在刷新…";
         try {
           await apiFetch("/api/refresh", { method: "POST", body: "{}" });
         } catch (_) {}
         setTimeout(() => {
           $("btnRefreshNow").disabled = false;
-          $("refreshHint").textContent = "刷新指令已触发，请查看挂件额度显示";
+          $("refreshHint").textContent = "已触发刷新";
         }, 900);
       });
 

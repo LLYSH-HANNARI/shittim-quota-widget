@@ -114,6 +114,8 @@ let easterEgg = null;
 
 let dragState = null;
 let contextMenuOpen = false;
+let reportedAnchorRect = null;
+let lastPlacementMetrics = null;
 let cursorTimer = null;
 let ledgerSaveTimer = null;
 let autoExitTimer = null;
@@ -427,9 +429,10 @@ function ensureAssetServer() {
 // ==================== 主题仲裁、角色与窗口几何 ====================
 function computeCurrentTheme() {
   const monitorSnap = harnessMonitor ? harnessMonitor.snapshot : {};
-  const systemIsDark = Boolean(nativeTheme && nativeTheme.shouldUseDarkColors);
+  const mode = config?.themeSourceMode || "active_harness";
+  const systemIsDark = mode === "system" ? Boolean(nativeTheme && nativeTheme.shouldUseDarkColors) : false;
   return resolveMultiHarnessTheme({
-    themeSourceMode: config?.themeSourceMode || "active_harness",
+    themeSourceMode: mode,
     runningHarnesses: monitorSnap.running || [],
     foregroundHarness: monitorSnap.debouncedForegroundHarness || null,
     lastFocusedHarness: monitorSnap.lastFocusedHarness || lastActiveHarness,
@@ -455,56 +458,176 @@ function getEffectiveDialogueLang() {
   return resolveEffectiveDialogueLang(config, sysLocale);
 }
 
+const POPOVER_RESERVE_TOP = 280;
+const POPOVER_RESERVE_BOTTOM = 280;
+const COMPACT_BAR_RESERVE = 34;
+const SNAP_THRESHOLD_PX = 24;
+
 function computeWindowDims(scale) {
   const s = Math.round(Math.max(140, Math.min(360, Number(scale) || 210)));
   return {
-    width: Math.max(324, s + 96),
-    // 角色上方预留充足空间（约 264px+），彻底杜绝详细面板标题栏与页码被窗口上沿截断
-    height: Math.round(s * 1.42) + 320,
+    width: Math.max(s + 56, 664 - s),
+    height: POPOVER_RESERVE_TOP + Math.round(s * 1.42) + COMPACT_BAR_RESERVE + POPOVER_RESERVE_BOTTOM,
   };
 }
 
-function clampRectToWorkArea(x, y, w, h) {
-  const display = screen.getDisplayNearestPoint({
-    x: Number.isFinite(x) ? x : 0,
-    y: Number.isFinite(y) ? y : 0,
-  });
+function defaultAnchorRect(scale, compactBarVisible = true) {
+  const s = Math.round(Math.max(140, Math.min(360, Number(scale) || 210)));
+  const dim = computeWindowDims(s);
+  const stageH = Math.round(s * 1.42);
+  const compactH = compactBarVisible ? 32 : 0;
+  return {
+    x: Math.round((dim.width - s) / 2),
+    y: POPOVER_RESERVE_TOP,
+    width: s,
+    height: stageH + compactH,
+  };
+}
+
+function resolveEffectiveAnchor(cfg, reported = reportedAnchorRect) {
+  const dim = computeWindowDims(cfg.scale);
+  if (
+    reported &&
+    Number.isFinite(reported.x) &&
+    Number.isFinite(reported.y) &&
+    Number.isFinite(reported.width) &&
+    Number.isFinite(reported.height) &&
+    reported.width >= 40 &&
+    reported.height >= 40 &&
+    reported.x >= -1 &&
+    reported.y >= -1 &&
+    reported.x + reported.width <= dim.width + 2 &&
+    reported.y + reported.height <= dim.height + 2
+  ) {
+    return {
+      x: Math.round(Math.max(0, Math.min(dim.width, reported.x))),
+      y: Math.round(Math.max(0, Math.min(dim.height, reported.y))),
+      width: Math.round(Math.min(dim.width, reported.width)),
+      height: Math.round(Math.min(dim.height, reported.height)),
+    };
+  }
+  return defaultAnchorRect(cfg.scale, cfg.compactBarVisible !== false);
+}
+
+function clampWindowInBoundsByAnchor(x, y, bounds, anchor) {
+  const minX = bounds.x - anchor.x;
+  const maxX = Math.max(minX, bounds.x + bounds.width - (anchor.x + anchor.width));
+  const minY = bounds.y - anchor.y;
+  const maxY = Math.max(minY, bounds.y + bounds.height - (anchor.y + anchor.height));
+  return {
+    x: Math.round(Math.max(minX, Math.min(maxX, x))),
+    y: Math.round(Math.max(minY, Math.min(maxY, y))),
+    minX,
+    maxX,
+    minY,
+    maxY,
+  };
+}
+
+function snapWindowInBoundsByAnchor(x, y, bounds, anchor, snapPx, snapEnabled) {
+  const c = clampWindowInBoundsByAnchor(x, y, bounds, anchor);
+  let nx = c.x;
+  let ny = c.y;
+  let dockSide = "";
+  if (snapEnabled && snapPx > 0) {
+    const distLeft = nx - c.minX;
+    const distRight = c.maxX - nx;
+    if (distLeft <= snapPx && distLeft <= distRight) {
+      nx = c.minX;
+      dockSide = "left";
+    } else if (distRight <= snapPx) {
+      nx = c.maxX;
+      dockSide = "right";
+    }
+    const distTop = ny - c.minY;
+    const distBottom = c.maxY - ny;
+    if (distTop <= snapPx && distTop <= distBottom) {
+      ny = c.minY;
+    } else if (distBottom <= snapPx) {
+      ny = c.maxY;
+    }
+  }
+  return { x: Math.round(nx), y: Math.round(ny), dockSide };
+}
+
+function clampRectToWorkArea(x, y, w, h, anchor = null) {
+  const a = anchor || resolveEffectiveAnchor(config || { scale: 210, compactBarVisible: true });
+  const probePt =
+    Number.isFinite(x) && Number.isFinite(y)
+      ? { x: Math.round(x + a.x + a.width / 2), y: Math.round(y + a.y + a.height / 2) }
+      : { x: 0, y: 0 };
+  const display = screen.getDisplayNearestPoint(probePt);
   const area = display.workArea;
-  const cx = Number.isFinite(x)
-    ? Math.max(area.x, Math.min(area.x + area.width - w, Math.round(x)))
-    : area.x + area.width - w - 18;
-  const cy = Number.isFinite(y)
-    ? Math.max(area.y, Math.min(area.y + area.height - h, Math.round(y)))
-    : area.y + area.height - h - 18;
-  return { x: cx, y: cy, width: w, height: h, area };
+  const rawX = Number.isFinite(x) ? x : area.x + area.width - (a.x + a.width);
+  const rawY = Number.isFinite(y) ? y : area.y + area.height - (a.y + a.height);
+  const clamped = clampWindowInBoundsByAnchor(rawX, rawY, area, a);
+  return { x: clamped.x, y: clamped.y, width: w, height: h, area };
 }
 
 /**
- * 计算严格框定在宿主 Harness 窗口内部的挂件坐标（绝不超出宿主矩形）
+ * 按人物可见边界 0px 贴合宿主 Harness 窗口内部（透明弹窗槽允许探出宿主外缘，但受显示器兜底避让）
  */
-function computeHostDockedBounds(hostBounds, cfg) {
+function computeHostDockedBounds(hostBounds, cfg, anchor = null) {
   const dim = computeWindowDims(cfg.scale);
-  const w = Math.min(dim.width, Math.max(180, hostBounds.width));
-  const h = Math.min(dim.height, Math.max(220, hostBounds.height));
-  let x;
-  let y;
+  const a = anchor || resolveEffectiveAnchor(cfg);
+  const offX = Math.round(cfg.offsetX ?? 0);
+  const offY = Math.round(cfg.offsetY ?? 0);
+  let rawX;
   if (cfg.dockSide === "left") {
-    x = hostBounds.x + 8;
-    y = hostBounds.y + hostBounds.height - h - 10;
+    rawX = hostBounds.x - a.x;
   } else if (cfg.dockSide === "right") {
-    x = hostBounds.x + hostBounds.width - w - 8;
-    y = hostBounds.y + hostBounds.height - h - 10;
+    rawX = hostBounds.x + hostBounds.width - (a.x + a.width);
   } else {
-    x = hostBounds.x + hostBounds.width - w - (cfg.offsetX ?? 16);
-    y = hostBounds.y + hostBounds.height - h - (cfg.offsetY ?? 12);
+    rawX = hostBounds.x + hostBounds.width - (a.x + a.width) - offX;
   }
-  const minX = hostBounds.x;
-  const maxX = Math.max(minX, hostBounds.x + hostBounds.width - w);
-  const minY = hostBounds.y;
-  const maxY = Math.max(minY, hostBounds.y + hostBounds.height - h);
-  x = Math.round(Math.max(minX, Math.min(maxX, x)));
-  y = Math.round(Math.max(minY, Math.min(maxY, y)));
-  return { x, y, width: w, height: h };
+  const rawY = hostBounds.y + hostBounds.height - (a.y + a.height) - offY;
+  const clamped = clampWindowInBoundsByAnchor(rawX, rawY, hostBounds, a);
+  return { x: clamped.x, y: clamped.y, width: dim.width, height: dim.height };
+}
+
+function computePlacementMetrics(winRect, anchor) {
+  const display = screen.getDisplayNearestPoint({
+    x: Math.round(winRect.x + anchor.x + anchor.width / 2),
+    y: Math.round(winRect.y + anchor.y + anchor.height / 2),
+  });
+  const area = display.workArea;
+  const anchorTop = winRect.y + anchor.y;
+  const anchorBottom = anchorTop + anchor.height;
+  const anchorCenterX = winRect.x + anchor.x + anchor.width / 2;
+  return {
+    spaceTop: Math.max(0, anchorTop - area.y),
+    spaceBottom: Math.max(0, area.y + area.height - anchorBottom),
+    anchorCenterScreenX: anchorCenterX - area.x,
+    workWidth: Math.max(1, area.width),
+    windowWidth: Math.max(1, winRect.width),
+    anchorLeft: anchor.x,
+    anchorTop: anchor.y,
+    anchorWidth: anchor.width,
+    anchorHeight: anchor.height,
+  };
+}
+
+function emitPlacementIfChanged(winRect) {
+  if (!widgetWin || widgetWin.isDestroyed() || !winRect || !config) return;
+  const anchor = resolveEffectiveAnchor(config);
+  const next = computePlacementMetrics(winRect, anchor);
+  const prev = lastPlacementMetrics;
+  const changed =
+    !prev ||
+    Math.abs(prev.spaceTop - next.spaceTop) > 1 ||
+    Math.abs(prev.spaceBottom - next.spaceBottom) > 1 ||
+    Math.abs(prev.anchorCenterScreenX - next.anchorCenterScreenX) > 1 ||
+    Math.abs(prev.workWidth - next.workWidth) > 1 ||
+    Math.abs(prev.windowWidth - next.windowWidth) > 1 ||
+    Math.abs(prev.anchorLeft - next.anchorLeft) > 1 ||
+    Math.abs(prev.anchorTop - next.anchorTop) > 1 ||
+    Math.abs(prev.anchorWidth - next.anchorWidth) > 1 ||
+    Math.abs(prev.anchorHeight - next.anchorHeight) > 1;
+  if (!changed) return;
+  lastPlacementMetrics = next;
+  try {
+    widgetWin.webContents.send("shittim-widget:placement", next);
+  } catch (_) {}
 }
 
 function resolveActiveHarness() {
@@ -566,6 +689,7 @@ function buildSnapshot() {
     },
     updateState,
     ledger: ledger.getSnapshot(),
+    placement: lastPlacementMetrics,
   };
 }
 
@@ -647,8 +771,9 @@ function syncWindowPlacement() {
       widgetWin.setAlwaysOnTop(true);
     }
     if (!widgetWin.isVisible()) widgetWin.showInactive();
+    emitPlacementIfChanged(target);
   } else {
-    // 关闭窗口跟随（桌面常驻模式）：严格恢复已保存的桌面坐标
+    // 关闭窗口跟随（桌面常驻模式）：按人物可见边界 0px 限位恢复已保存坐标
     const dim = computeWindowDims(config.scale);
     const placed = clampRectToWorkArea(config.desktopX, config.desktopY, dim.width, dim.height);
     const old = widgetWin.getBounds();
@@ -667,6 +792,7 @@ function syncWindowPlacement() {
       widgetWin.setAlwaysOnTop(shouldTop);
     }
     if (!widgetWin.isVisible()) widgetWin.showInactive();
+    emitPlacementIfChanged(placed);
   }
 
   widgetWin.setIgnoreMouseEvents(Boolean(config.clickThrough), { forward: true });
@@ -674,18 +800,22 @@ function syncWindowPlacement() {
 
 function dockWidget(side) {
   if (config.displayMode === "desktop" && widgetWin && !widgetWin.isDestroyed()) {
-    const dim = computeWindowDims(config.scale);
-    const area = screen.getDisplayMatching(widgetWin.getBounds()).workArea;
+    const a = resolveEffectiveAnchor(config);
+    const cur = widgetWin.getBounds();
+    const area = screen.getDisplayNearestPoint({
+      x: Math.round(cur.x + a.x + a.width / 2),
+      y: Math.round(cur.y + a.y + a.height / 2),
+    }).workArea;
     applyConfigUpdate({
-      desktopX: side === "left" ? area.x + 12 : area.x + area.width - dim.width - 12,
-      desktopY: area.y + area.height - dim.height - 12,
+      desktopX: side === "left" ? area.x - a.x : area.x + area.width - (a.x + a.width),
+      desktopY: area.y + area.height - (a.y + a.height),
     });
   } else {
     // 宿主模式停靠仅更新宿主偏移，绝不覆写桌面原位坐标
     applyConfigUpdate({
       dockSide: side,
-      offsetX: side === "left" ? 8 : 8,
-      offsetY: 10,
+      offsetX: 0,
+      offsetY: 0,
     });
   }
 }
@@ -693,8 +823,8 @@ function dockWidget(side) {
 function resetWidgetPosition() {
   applyConfigUpdate({
     dockSide: "right",
-    offsetX: 20,
-    offsetY: 16,
+    offsetX: 0,
+    offsetY: 0,
     desktopX: null,
     desktopY: null,
   });
@@ -767,9 +897,9 @@ function rebuildTrayMenu() {
     { label: `什亭额度挂件 v${runtimeContext.version}`, enabled: false },
     { type: "separator" },
     { label: "打开控制面板", click: () => void openSettingsWindow() },
-    { label: "唤回 / 显示挂件", click: () => recallWidgetWindow() },
+    { label: "显示挂件", click: () => recallWidgetWindow() },
     {
-      label: "立即刷新三端用量与额度",
+      label: "立即刷新额度与用量",
       click: () => {
         refreshAllDataSources();
         void quotaAdapter.triggerManualRefresh().then(() => publishSnapshot());
@@ -777,7 +907,7 @@ function rebuildTrayMenu() {
     },
     { type: "separator" },
     {
-      label: "检查 GitHub Release 更新",
+      label: "检查更新",
       click: async () => {
         if (runtimeContext.hostBridge?.checkForUpdate) {
           await runtimeContext.hostBridge.checkForUpdate(true);
@@ -786,7 +916,7 @@ function rebuildTrayMenu() {
       },
     },
     {
-      label: "打开表情差分目录",
+      label: "打开表情素材目录",
       click: () => {
         reloadExpressionPacks();
         void shell.openPath(expressionsBaseDir);
@@ -794,7 +924,7 @@ function rebuildTrayMenu() {
     },
     { type: "separator" },
     {
-      label: "退出挂件",
+      label: "退出",
       click: () => {
         isQuitting = true;
         app.quit();
@@ -807,59 +937,59 @@ function rebuildTrayMenu() {
 function showContextMenu() {
   if (!widgetWin || widgetWin.isDestroyed()) return;
   const menu = Menu.buildFromTemplate([
-    { label: "什亭额度挂件 · 快捷菜单", enabled: false },
+    { label: "什亭额度挂件", enabled: false },
     { type: "separator" },
     ...(runtimeContext.standalone
-      ? [{ label: "打开独立控制面板", click: () => void openSettingsWindow() }]
+      ? [{ label: "打开控制面板", click: () => void openSettingsWindow() }]
       : []),
     {
-      label: "角色与日夜样式",
+      label: "角色与主题",
       submenu: [
         {
-          label: "自动跟随日夜（白天阿罗娜 / 夜晚普拉娜）",
+          label: "跟随日夜自动切换",
           type: "radio",
           checked: config.characterMode === "auto",
           click: () => applyConfigUpdate({ characterMode: "auto" }),
         },
         {
-          label: "始终阿罗娜 (A.R.O.N.A)",
+          label: "始终显示阿罗娜",
           type: "radio",
           checked: config.characterMode === "arona",
           click: () => applyConfigUpdate({ characterMode: "arona" }),
         },
         {
-          label: "始终普拉娜 (P.L.A.N.A)",
+          label: "始终显示普拉娜",
           type: "radio",
           checked: config.characterMode === "plana",
           click: () => applyConfigUpdate({ characterMode: "plana" }),
         },
         { type: "separator" },
         {
-          label: "主题源：跟随前台焦点 Harness（推荐）",
+          label: "主题跟随当前窗口",
           type: "radio",
           checked: config.themeSourceMode === "active_harness",
           click: () => applyConfigUpdate({ themeSourceMode: "active_harness" }),
         },
         {
-          label: "主题源：锁定跟随 Antigravity",
+          label: "主题跟随 Antigravity",
           type: "radio",
           checked: config.themeSourceMode === "antigravity",
           click: () => applyConfigUpdate({ themeSourceMode: "antigravity" }),
         },
         {
-          label: "主题源：锁定跟随 Codex",
+          label: "主题跟随 Codex",
           type: "radio",
           checked: config.themeSourceMode === "codex",
           click: () => applyConfigUpdate({ themeSourceMode: "codex" }),
         },
         {
-          label: "主题源：锁定跟随 DeepSeek Harness",
+          label: "主题跟随 DeepSeek",
           type: "radio",
           checked: config.themeSourceMode === "deepseek",
           click: () => applyConfigUpdate({ themeSourceMode: "deepseek" }),
         },
         {
-          label: "主题源：跟随系统深浅色",
+          label: "主题跟随系统",
           type: "radio",
           checked: config.themeSourceMode === "system",
           click: () => applyConfigUpdate({ themeSourceMode: "system" }),
@@ -867,23 +997,23 @@ function showContextMenu() {
       ],
     },
     {
-      label: "渲染模式",
+      label: "渲染方式",
       submenu: [
         {
-          label: "Spine 动态骨骼（默认）",
+          label: "Spine 动态骨骼",
           type: "radio",
           checked: config.renderMode === "spine",
           click: () => applyConfigUpdate({ renderMode: "spine" }),
         },
         {
-          label: "2D 自定义表情差分包",
+          label: "2D 静态差分",
           type: "radio",
           checked: config.renderMode === "sprite2d",
           click: () => applyConfigUpdate({ renderMode: "sprite2d" }),
         },
         { type: "separator" },
         {
-          label: "打开差分素材目录 (expressions/)",
+          label: "打开表情素材目录",
           click: () => {
             reloadExpressionPacks();
             void shell.openPath(expressionsBaseDir);
@@ -892,7 +1022,7 @@ function showContextMenu() {
       ],
     },
     {
-      label: "窗口跟随模式（关闭为桌面常驻）",
+      label: "跟随应用窗口",
       type: "checkbox",
       checked: config.displayMode === "host",
       click: () =>
@@ -901,41 +1031,41 @@ function showContextMenu() {
         }),
     },
     {
-      label: "底部常驻紧凑额度条",
+      label: "底部额度条",
       type: "checkbox",
       checked: config.compactBarVisible,
       click: () => applyConfigUpdate({ compactBarVisible: !config.compactBarVisible }),
     },
     {
-      label: "台词显示语言",
+      label: "台词语言",
       submenu: [
         {
-          label: `跟随系统（当前：${{ zh: "中文", jp: "日本語", en: "English" }[getSystemDialogueLang()] || "English"}）`,
+          label: `跟随系统 · ${{ zh: "中文", jp: "日本語", en: "English" }[getSystemDialogueLang()] || "English"}`,
           type: "radio",
           checked: config.dialogueLang === "auto",
           click: () => applyConfigUpdate({ dialogueLang: "auto" }),
         },
         {
-          label: "中文 (ZH)",
+          label: "中文",
           type: "radio",
           checked: config.dialogueLang === "zh",
           click: () => applyConfigUpdate({ dialogueLang: "zh" }),
         },
         {
-          label: "日本語 (JP)",
+          label: "日本語",
           type: "radio",
           checked: config.dialogueLang === "jp",
           click: () => applyConfigUpdate({ dialogueLang: "jp" }),
         },
         {
-          label: "English (EN)",
+          label: "English",
           type: "radio",
           checked: config.dialogueLang === "en",
           click: () => applyConfigUpdate({ dialogueLang: "en" }),
         },
         { type: "separator" },
         {
-          label: "空闲自动闲聊气泡",
+          label: "待机随机台词",
           type: "checkbox",
           checked: config.idleChatterEnabled !== false,
           click: () => applyConfigUpdate({ idleChatterEnabled: config.idleChatterEnabled === false }),
@@ -946,20 +1076,20 @@ function showContextMenu() {
       label: "角色语音",
       submenu: [
         {
-          label: "开启角色语音",
+          label: "开启语音",
           type: "checkbox",
           checked: config.voiceEnabled,
           click: () => applyConfigUpdate({ voiceEnabled: !config.voiceEnabled }),
         },
         { type: "separator" },
         {
-          label: "日语原声 (JP)",
+          label: "日语配音",
           type: "radio",
           checked: config.voiceLang !== "zh",
           click: () => applyConfigUpdate({ voiceLang: "jp" }),
         },
         {
-          label: "中文配音 (ZH，缺省回退日语)",
+          label: "中文配音",
           type: "radio",
           checked: config.voiceLang === "zh",
           click: () => applyConfigUpdate({ voiceLang: "zh" }),
@@ -967,7 +1097,7 @@ function showContextMenu() {
       ],
     },
     {
-      label: `鼠标穿透（${config.unblockShortcut} 恢复）`,
+      label: `鼠标穿透 · ${config.unblockShortcut} 恢复`,
       type: "checkbox",
       checked: config.clickThrough,
       click: () => applyConfigUpdate({ clickThrough: !config.clickThrough }),
@@ -977,7 +1107,7 @@ function showContextMenu() {
     { label: "停靠右下角", click: () => dockWidget("right") },
     { label: "重置位置", click: () => resetWidgetPosition() },
     {
-      label: "刷新三端用量与额度",
+      label: "刷新额度与用量",
       click: () => {
         refreshAllDataSources();
         void quotaAdapter.triggerManualRefresh().then(() => publishSnapshot());
@@ -985,13 +1115,13 @@ function showContextMenu() {
     },
     { type: "separator" },
     {
-      label: "暂时隐藏挂件（快捷键可唤回）",
+      label: "隐藏挂件",
       click: () => applyConfigUpdate({ enabled: false }),
     },
     ...(runtimeContext.standalone
       ? [
           {
-            label: "退出挂件",
+            label: "退出",
             click: () => {
               isQuitting = true;
               app.quit();
@@ -1044,6 +1174,9 @@ function applyConfigUpdate(partial, persist = true) {
   const prevCdpPort = config.cdpPort;
   const prevPackDir = config.expressionPackDir;
   const prevDisplayMode = config.displayMode;
+  const prevScale = config.scale;
+  const prevCompact = config.compactBarVisible;
+  const prevRenderMode = config.renderMode;
   const nextPartial = partial && typeof partial === "object" ? { ...partial } : {};
 
   // 从桌面模式切换到窗口跟随前，若尚未记录桌面原位则先记住当前桌面坐标，关闭跟随时精准归位
@@ -1068,6 +1201,13 @@ function applyConfigUpdate(partial, persist = true) {
     lastConfigSerialized = JSON.stringify(config);
   }
 
+  if (
+    config.scale !== prevScale ||
+    config.compactBarVisible !== prevCompact ||
+    config.renderMode !== prevRenderMode
+  ) {
+    reportedAnchorRect = null;
+  }
   if (config.expressionPackDir !== prevPackDir) {
     reloadExpressionPacks();
   }
@@ -1350,6 +1490,24 @@ function registerIpcHandlers() {
     });
   });
 
+  ipcMain.on("shittim-widget:anchor", (e, anchor) => {
+    if (!isTrusted(e) || !anchor || !config) return;
+    const next = resolveEffectiveAnchor(config, anchor);
+    const prev = reportedAnchorRect;
+    const differs =
+      !prev ||
+      Math.abs(prev.x - next.x) > 1.5 ||
+      Math.abs(prev.y - next.y) > 1.5 ||
+      Math.abs(prev.width - next.width) > 1.5 ||
+      Math.abs(prev.height - next.height) > 1.5;
+    if (differs) {
+      reportedAnchorRect = next;
+      if (!dragState) {
+        syncWindowPlacement();
+      }
+    }
+  });
+
   ipcMain.on("shittim-widget:command", (e, payload) => {
     if (!isTrusted(e) || !payload) return;
     if (payload.command === "context-menu") {
@@ -1397,20 +1555,21 @@ function registerIpcHandlers() {
       }
       let nx = dragState.origBounds.x + dx;
       let ny = dragState.origBounds.y + dy;
-      // 窗口跟随模式下实时限制拖拽边界，严格框定在宿主 Harness 窗口内部
+      const a = resolveEffectiveAnchor(config);
+      // 窗口跟随模式下实时按人物可见边界 0px 贴合宿主窗口内部
       if (config.displayMode === "host" && lastHostBounds) {
-        const hb = lastHostBounds;
-        const maxX = Math.max(hb.x, hb.x + hb.width - dragState.origBounds.width);
-        const maxY = Math.max(hb.y, hb.y + hb.height - dragState.origBounds.height);
-        nx = Math.round(Math.max(hb.x, Math.min(maxX, nx)));
-        ny = Math.round(Math.max(hb.y, Math.min(maxY, ny)));
+        const clamped = clampWindowInBoundsByAnchor(nx, ny, lastHostBounds, a);
+        nx = clamped.x;
+        ny = clamped.y;
       }
-      widgetWin.setBounds({
+      const nextBounds = {
         x: nx,
         y: ny,
         width: dragState.origBounds.width,
         height: dragState.origBounds.height,
-      });
+      };
+      widgetWin.setBounds(nextBounds);
+      emitPlacementIfChanged(nextBounds);
       return { moved: true };
     }
 
@@ -1421,29 +1580,35 @@ function registerIpcHandlers() {
       dragState = null;
 
       if (moved) {
+        const a = resolveEffectiveAnchor(config);
         if (config.displayMode === "host" && lastHostBounds) {
           const hb = lastHostBounds;
-          let dockSide = "";
-          if (config.snapToEdge) {
-            if (b.x - hb.x < 32) dockSide = "left";
-            else if (hb.x + hb.width - (b.x + b.width) < 32) dockSide = "right";
-          }
-          const offsetX = Math.max(0, hb.x + hb.width - b.x - b.width);
-          const offsetY = Math.max(0, hb.y + hb.height - b.y - b.height);
+          const snapped = snapWindowInBoundsByAnchor(
+            b.x,
+            b.y,
+            hb,
+            a,
+            SNAP_THRESHOLD_PX,
+            Boolean(config.snapToEdge)
+          );
+          const offsetX = Math.max(0, Math.round(hb.x + hb.width - (snapped.x + a.x + a.width)));
+          const offsetY = Math.max(0, Math.round(hb.y + hb.height - (snapped.y + a.y + a.height)));
           // 宿主模式只保存宿主相对坐标，绝不污染 desktopX / desktopY
-          applyConfigUpdate({ dockSide, offsetX, offsetY }, true);
+          applyConfigUpdate({ dockSide: snapped.dockSide, offsetX, offsetY }, true);
         } else {
-          const area = screen.getDisplayMatching(b).workArea;
-          let x = b.x;
-          const y = Math.max(area.y, Math.min(area.y + area.height - b.height, b.y));
-          if (config.snapToEdge) {
-            if (x - area.x < 36) {
-              x = area.x + 8;
-            } else if (area.x + area.width - (x + b.width) < 36) {
-              x = area.x + area.width - b.width - 8;
-            }
-          }
-          applyConfigUpdate({ desktopX: x, desktopY: y }, true);
+          const area = screen.getDisplayNearestPoint({
+            x: Math.round(b.x + a.x + a.width / 2),
+            y: Math.round(b.y + a.y + a.height / 2),
+          }).workArea;
+          const snapped = snapWindowInBoundsByAnchor(
+            b.x,
+            b.y,
+            area,
+            a,
+            SNAP_THRESHOLD_PX,
+            Boolean(config.snapToEdge)
+          );
+          applyConfigUpdate({ desktopX: snapped.x, desktopY: snapped.y }, true);
         }
       }
       sm.handlePointerUp();

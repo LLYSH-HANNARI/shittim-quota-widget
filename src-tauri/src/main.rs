@@ -8,8 +8,8 @@ mod runtime;
 mod tests;
 
 use app_state::{
-    clamp_rect_to_work_area, compute_window_dims_logical, point_in_any_logical_rect_with_margin,
-    AppCore, LogicalRect,
+    clamp_rect_to_work_area_with_anchor, compute_window_dims_logical, default_anchor_rect_logical,
+    point_in_any_logical_rect_with_margin, scale_anchor_to_phys, AppCore, LogicalRect,
 };
 use clap::Parser;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
@@ -20,7 +20,7 @@ use runtime::config::{
 use runtime::paths::{
     codex_dir, dsh_dir, gemini_config_dir, resolve_runtime_resources, user_data_dir, APP_VERSION,
 };
-use runtime::updater::{check_and_stage_update, SHELL_VERSION};
+use runtime::updater::check_and_stage_update;
 use runtime::watcher::{
     cleanup_old_binary, clear_app_lock, configure_autostart, get_cursor_screen_pos,
     get_window_rect_win32, is_window_visible_win32, probe_harnesses, run_watch_harnesses,
@@ -122,9 +122,13 @@ fn pick_easter_egg(core: State<'_, AppCore>) -> Value {
 }
 
 #[tauri::command]
-fn update_hit_rects(core: State<'_, AppCore>, rects: Vec<LogicalRect>) {
-    let mut st = core.inner.lock().unwrap();
-    st.hit_rects = rects;
+fn update_hit_rects(
+    app: AppHandle,
+    core: State<'_, AppCore>,
+    rects: Vec<LogicalRect>,
+    anchor: Option<LogicalRect>,
+) {
+    core.update_hit_and_anchor(&app, rects, anchor);
 }
 
 #[tauri::command]
@@ -492,7 +496,14 @@ fn main() {
             // 创建透明无边框、免任务栏、防闪烁主窗
             let cfg = core.inner.lock().unwrap().config.clone();
             let (lw, lh) = compute_window_dims_logical(cfg.scale);
-            let (init_rect, _) = clamp_rect_to_work_area(cfg.desktop_x, cfg.desktop_y, lw, lh);
+            let init_anchor = default_anchor_rect_logical(cfg.scale, cfg.compact_bar_visible);
+            let (init_rect, _) = clamp_rect_to_work_area_with_anchor(
+                cfg.desktop_x,
+                cfg.desktop_y,
+                lw,
+                lh,
+                scale_anchor_to_phys(&init_anchor, 1.0),
+            );
             let widget_url: tauri::Url = format!("http://127.0.0.1:{port}/?t={}", core.asset_token)
                 .parse()
                 .expect("合法回环 URL");
@@ -528,7 +539,6 @@ fn main() {
 
             // 首次定位
             core.sync_window_placement(app.handle());
-            let _ = SHELL_VERSION;
             Ok(())
         });
 

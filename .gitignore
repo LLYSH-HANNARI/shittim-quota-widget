@@ -72,5 +72,6 @@ desktop.ini
 
 # ==================== 本地文档与代码索引（不上传） ====================
 docs/
+AGENTS.md
 REPO_INDEX.md
 scripts/repo-index.mjs

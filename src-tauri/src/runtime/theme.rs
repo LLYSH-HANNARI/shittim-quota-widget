@@ -22,8 +22,6 @@ const LIGHT_SKIN_HINTS: &[&str] = &[
 #[derive(Debug, Clone)]
 pub struct SingleHarnessTheme {
     pub is_night: bool,
-    #[allow(dead_code)]
-    pub explicit: bool,
     pub source: &'static str,
 }
 
@@ -106,14 +104,12 @@ pub fn read_antigravity_theme(
                             Some("day") => {
                                 return SingleHarnessTheme {
                                     is_night: false,
-                                    explicit: true,
                                     source: "shittim-chest",
                                 };
                             }
                             Some("night") => {
                                 return SingleHarnessTheme {
                                     is_night: true,
-                                    explicit: true,
                                     source: "shittim-chest",
                                 };
                             }
@@ -136,21 +132,18 @@ pub fn read_antigravity_theme(
             if mode.contains("LIGHT") {
                 return SingleHarnessTheme {
                     is_night: false,
-                    explicit: true,
                     source: "antigravity",
                 };
             }
             if mode.contains("DARK") {
                 return SingleHarnessTheme {
                     is_night: true,
-                    explicit: true,
                     source: "antigravity",
                 };
             }
             if mode.contains("SYSTEM") {
                 return SingleHarnessTheme {
                     is_night: system_is_dark,
-                    explicit: false,
                     source: "system",
                 };
             }
@@ -159,7 +152,6 @@ pub fn read_antigravity_theme(
 
     SingleHarnessTheme {
         is_night: system_is_dark,
-        explicit: false,
         source: "system",
     }
 }
@@ -183,21 +175,18 @@ pub fn read_codex_theme(system_is_dark: bool, custom_codex_dir: Option<&Path>) -
                         "light" => {
                             return SingleHarnessTheme {
                                 is_night: false,
-                                explicit: true,
                                 source: "codex",
                             };
                         }
                         "dark" => {
                             return SingleHarnessTheme {
                                 is_night: true,
-                                explicit: true,
                                 source: "codex",
                             };
                         }
                         "system" | "auto" => {
                             return SingleHarnessTheme {
                                 is_night: system_is_dark,
-                                explicit: false,
                                 source: "system",
                             };
                         }
@@ -210,7 +199,6 @@ pub fn read_codex_theme(system_is_dark: bool, custom_codex_dir: Option<&Path>) -
 
     SingleHarnessTheme {
         is_night: system_is_dark,
-        explicit: false,
         source: "system",
     }
 }
@@ -287,17 +275,14 @@ pub fn read_deepseek_theme(system_is_dark: bool, custom_dsh_dir: Option<&Path>) 
                 return match pref {
                     "dark" => SingleHarnessTheme {
                         is_night: true,
-                        explicit: true,
                         source: "deepseek",
                     },
                     "light" => SingleHarnessTheme {
                         is_night: false,
-                        explicit: true,
                         source: "deepseek",
                     },
                     _ => SingleHarnessTheme {
                         is_night: system_is_dark,
-                        explicit: false,
                         source: "system",
                     },
                 };
@@ -317,14 +302,12 @@ pub fn read_deepseek_theme(system_is_dark: bool, custom_dsh_dir: Option<&Path>) 
                 if DARK_SKIN_HINTS.iter().any(|k| active.contains(k)) {
                     return SingleHarnessTheme {
                         is_night: true,
-                        explicit: true,
                         source: "deepseek",
                     };
                 }
                 if LIGHT_SKIN_HINTS.iter().any(|k| active.contains(k)) {
                     return SingleHarnessTheme {
                         is_night: false,
-                        explicit: true,
                         source: "deepseek",
                     };
                 }
@@ -334,7 +317,6 @@ pub fn read_deepseek_theme(system_is_dark: bool, custom_dsh_dir: Option<&Path>) 
 
     SingleHarnessTheme {
         is_night: system_is_dark,
-        explicit: false,
         source: "system",
     }
 }
@@ -390,19 +372,51 @@ pub fn resolve_multi_harness_theme(input: &ThemeResolveInput<'_>) -> ResolvedThe
         "system" => (input.system_is_dark, "system", None),
         "antigravity" | "codex" | "deepseek" => {
             let t = lookup(input.theme_source_mode).unwrap();
-            (t.is_night, t.source, Some(input.theme_source_mode.to_string()))
+            if t.source != "system" {
+                (t.is_night, t.source, Some(input.theme_source_mode.to_string()))
+            } else {
+                // 锁定单个应用但未显式配置明暗时，不回退 Windows 配色，固定默认白天
+                (false, "default", Some(input.theme_source_mode.to_string()))
+            }
         }
         _ => {
-            let candidate = input
-                .foreground_harness
-                .filter(|h| lookup(h).is_some())
-                .or_else(|| input.last_focused_harness.filter(|h| lookup(h).is_some()))
-                .or_else(|| running_valid.first().copied());
-            if let Some(h) = candidate {
+            // 默认模式仅依据三端自身样式，不探测/回退 Windows 配色：
+            // 优先当前前台 -> 上次焦点 -> 运行中的应用 -> 本机已配置顺序 (AGY -> Codex -> DSH)
+            let mut order: Vec<&'static str> = Vec::with_capacity(6);
+            let mut push_unique = |h: &str| {
+                let canon = match h {
+                    "antigravity" => Some("antigravity"),
+                    "codex" => Some("codex"),
+                    "deepseek" => Some("deepseek"),
+                    _ => None,
+                };
+                if let Some(c) = canon {
+                    if !order.contains(&c) {
+                        order.push(c);
+                    }
+                }
+            };
+            if let Some(fg) = input.foreground_harness {
+                push_unique(fg);
+            }
+            if let Some(last) = input.last_focused_harness {
+                push_unique(last);
+            }
+            for &h in &running_valid {
+                push_unique(h);
+            }
+            for h in ["antigravity", "codex", "deepseek"] {
+                push_unique(h);
+            }
+
+            if let Some(h) = order
+                .into_iter()
+                .find(|h| lookup(h).map(|t| t.source != "system").unwrap_or(false))
+            {
                 let t = lookup(h).unwrap();
                 (t.is_night, t.source, Some(h.to_string()))
             } else {
-                (input.system_is_dark, "system", None)
+                (false, "default", None)
             }
         }
     };

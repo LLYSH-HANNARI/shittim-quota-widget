@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld("shittimWidgetApi", {
   pickEasterEgg: () => ipcRenderer.invoke("shittim-widget:pick-easter-egg"),
   setInteractiveHit: (active) =>
     ipcRenderer.send("shittim-widget:hit", Boolean(active)),
+  reportAnchorRect: (anchor) =>
+    ipcRenderer.send("shittim-widget:anchor", anchor || null),
   sendCommand: (command, arg) =>
     ipcRenderer.send("shittim-widget:command", { command, arg }),
   onSnapshot: (fn) => onChannel("shittim-widget:snapshot", fn),
@@ -31,4 +33,5 @@ contextBridge.exposeInMainWorld("shittimWidgetApi", {
   onRecoverWebgl: (fn) => onChannel("shittim-widget:recover-webgl", fn),
   onEasterEgg: (fn) => onChannel("shittim-widget:easter-egg", fn),
   onUpdateReady: (fn) => onChannel("shittim-widget:update-ready", fn),
+  onPlacement: (fn) => onChannel("shittim-widget:placement", fn),
 });

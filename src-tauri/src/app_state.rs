@@ -25,7 +25,7 @@ use crate::runtime::theme::{
 use crate::runtime::updater::{read_update_state, UpdateState};
 use crate::runtime::watcher::{
     get_cursor_screen_pos, get_window_rect_win32, get_work_area_nearest, hide_window_win32,
-    is_window_foreground_win32, is_window_visible_win32, set_click_through_win32,
+    is_window_foreground_win32, is_window_visible_win32, probe_harnesses, set_click_through_win32,
     set_window_bounds_no_activate, HarnessProbeSnapshot, ScreenRect, WindowBounds,
 };
 use serde::{Deserialize, Serialize};
@@ -35,13 +35,32 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct LogicalRect {
     pub x: f64,
     pub y: f64,
     pub width: f64,
     pub height: f64,
 }
+
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacementMetrics {
+    pub space_top: f64,
+    pub space_bottom: f64,
+    pub anchor_center_screen_x: f64,
+    pub work_width: f64,
+    pub window_width: f64,
+    pub anchor_left: f64,
+    pub anchor_top: f64,
+    pub anchor_width: f64,
+    pub anchor_height: f64,
+}
+
+pub const POPOVER_RESERVE_TOP: i32 = 280;
+pub const POPOVER_RESERVE_BOTTOM: i32 = 280;
+pub const COMPACT_BAR_RESERVE: i32 = 34;
+pub const SNAP_THRESHOLD_LOGICAL: f64 = 24.0;
 
 #[derive(Debug, Clone)]
 pub struct DragSession {
@@ -74,6 +93,8 @@ pub struct InnerState {
     pub drag: Option<DragSession>,
     pub context_menu_open: bool,
     pub hit_rects: Vec<LogicalRect>,
+    pub anchor_rect: Option<LogicalRect>,
+    pub last_placement: Option<PlacementMetrics>,
     pub last_ignore_cursor: Option<bool>,
     pub had_running_target_harness: bool,
     pub auto_exit_armed_at: Option<Instant>,
@@ -93,30 +114,137 @@ pub struct AppCore {
 
 pub fn compute_window_dims_logical(scale: i32) -> (i32, i32) {
     let s = scale.clamp(140, 360);
-    let width = (s + 96).max(324);
-    let height = ((s as f64) * 1.42).round() as i32 + 320;
+    // 保证 302px 弹窗在人物紧贴屏幕左右边内移后，外侧仍留 >=24px 阴影自然衰减区，杜绝窗口边缘硬切
+    let width = (s + 56).max(664 - s);
+    let stage_h = ((s as f64) * 1.42).round() as i32;
+    let height = POPOVER_RESERVE_TOP + stage_h + COMPACT_BAR_RESERVE + POPOVER_RESERVE_BOTTOM;
     (width, height)
 }
 
-pub fn clamp_rect_to_work_area(
+pub fn default_anchor_rect_logical(scale: i32, compact_bar_visible: bool) -> LogicalRect {
+    let s = scale.clamp(140, 360);
+    let (lw, _) = compute_window_dims_logical(s);
+    let stage_h = ((s as f64) * 1.42).round();
+    let compact_h = if compact_bar_visible { 32.0 } else { 0.0 };
+    LogicalRect {
+        x: ((lw - s) as f64) / 2.0,
+        y: POPOVER_RESERVE_TOP as f64,
+        width: s as f64,
+        height: stage_h + compact_h,
+    }
+}
+
+pub fn resolve_effective_anchor_logical(
+    cfg: &WidgetConfig,
+    reported: Option<&LogicalRect>,
+) -> LogicalRect {
+    let (lw, lh) = compute_window_dims_logical(cfg.scale);
+    if let Some(r) = reported {
+        let valid = r.x.is_finite()
+            && r.y.is_finite()
+            && r.width.is_finite()
+            && r.height.is_finite()
+            && r.width >= 40.0
+            && r.height >= 40.0
+            && r.x >= -1.0
+            && r.y >= -1.0
+            && r.x + r.width <= (lw as f64) + 2.0
+            && r.y + r.height <= (lh as f64) + 2.0;
+        if valid {
+            return LogicalRect {
+                x: r.x.clamp(0.0, lw as f64),
+                y: r.y.clamp(0.0, lh as f64),
+                width: r.width.min(lw as f64),
+                height: r.height.min(lh as f64),
+            };
+        }
+    }
+    default_anchor_rect_logical(cfg.scale, cfg.compact_bar_visible)
+}
+
+pub fn scale_anchor_to_phys(anchor: &LogicalRect, dpi: f64) -> ScreenRect {
+    let safe_dpi = if dpi.is_finite() && dpi > 0.1 { dpi } else { 1.0 };
+    ScreenRect {
+        x: (anchor.x * safe_dpi).round() as i32,
+        y: (anchor.y * safe_dpi).round() as i32,
+        width: (anchor.width * safe_dpi).round().max(1.0) as i32,
+        height: (anchor.height * safe_dpi).round().max(1.0) as i32,
+    }
+}
+
+/// 按人物可见锚定区域做 0px 贴边限位（允许四周透明弹窗槽越出边界）
+pub fn clamp_window_in_bounds_by_anchor(
+    x: i32,
+    y: i32,
+    bounds: ScreenRect,
+    anchor_phys: ScreenRect,
+) -> (i32, i32) {
+    let min_x = bounds.x - anchor_phys.x;
+    let max_x = (bounds.x + bounds.width - (anchor_phys.x + anchor_phys.width)).max(min_x);
+    let min_y = bounds.y - anchor_phys.y;
+    let max_y = (bounds.y + bounds.height - (anchor_phys.y + anchor_phys.height)).max(min_y);
+    (x.clamp(min_x, max_x), y.clamp(min_y, max_y))
+}
+
+/// 四边 0px 边缘吸附（先限位，再对距上/下/左/右 <= snap_px 的边自动吸齐）
+pub fn snap_window_in_bounds_by_anchor(
+    x: i32,
+    y: i32,
+    bounds: ScreenRect,
+    anchor_phys: ScreenRect,
+    snap_px: i32,
+    snap_enabled: bool,
+) -> (i32, i32, String) {
+    let min_x = bounds.x - anchor_phys.x;
+    let max_x = (bounds.x + bounds.width - (anchor_phys.x + anchor_phys.width)).max(min_x);
+    let min_y = bounds.y - anchor_phys.y;
+    let max_y = (bounds.y + bounds.height - (anchor_phys.y + anchor_phys.height)).max(min_y);
+
+    let mut nx = x.clamp(min_x, max_x);
+    let mut ny = y.clamp(min_y, max_y);
+    let mut dock_side = String::new();
+
+    if snap_enabled && snap_px > 0 {
+        let dist_left = nx - min_x;
+        let dist_right = max_x - nx;
+        if dist_left <= snap_px && dist_left <= dist_right {
+            nx = min_x;
+            dock_side = "left".to_string();
+        } else if dist_right <= snap_px {
+            nx = max_x;
+            dock_side = "right".to_string();
+        }
+
+        let dist_top = ny - min_y;
+        let dist_bottom = max_y - ny;
+        if dist_top <= snap_px && dist_top <= dist_bottom {
+            ny = min_y;
+        } else if dist_bottom <= snap_px {
+            ny = max_y;
+        }
+    }
+
+    (nx, ny, dock_side)
+}
+
+pub fn clamp_rect_to_work_area_with_anchor(
     x: Option<i32>,
     y: Option<i32>,
     w: i32,
     h: i32,
+    anchor_phys: ScreenRect,
 ) -> (ScreenRect, ScreenRect) {
-    let probe_x = x.unwrap_or(0);
-    let probe_y = y.unwrap_or(0);
+    let (probe_x, probe_y) = match (x, y) {
+        (Some(vx), Some(vy)) => (
+            vx + anchor_phys.x + anchor_phys.width / 2,
+            vy + anchor_phys.y + anchor_phys.height / 2,
+        ),
+        _ => (0, 0),
+    };
     let area = get_work_area_nearest(probe_x, probe_y);
-    let max_x = (area.x + area.width - w).max(area.x);
-    let max_y = (area.y + area.height - h).max(area.y);
-    let cx = match x {
-        Some(v) => v.clamp(area.x, max_x),
-        None => (area.x + area.width - w - 18).max(area.x),
-    };
-    let cy = match y {
-        Some(v) => v.clamp(area.y, max_y),
-        None => (area.y + area.height - h - 18).max(area.y),
-    };
+    let raw_x = x.unwrap_or(area.x + area.width - (anchor_phys.x + anchor_phys.width));
+    let raw_y = y.unwrap_or(area.y + area.height - (anchor_phys.y + anchor_phys.height));
+    let (cx, cy) = clamp_window_in_bounds_by_anchor(raw_x, raw_y, area, anchor_phys);
     (
         ScreenRect {
             x: cx,
@@ -128,41 +256,88 @@ pub fn clamp_rect_to_work_area(
     )
 }
 
-/// 严格框定在宿主 Harness 窗口内部（物理像素坐标系）
+/// 按人物可见边界 0px 贴合宿主 Harness 窗口内部（透明弹窗槽允许探出宿主外缘，但受显示器兜底避让）
 pub fn compute_host_docked_bounds(
     host: WindowBounds,
     cfg: &WidgetConfig,
     dpi_scale: f64,
+    anchor_logical: Option<&LogicalRect>,
 ) -> ScreenRect {
     let (lw, lh) = compute_window_dims_logical(cfg.scale);
-    let target_w = ((lw as f64) * dpi_scale).round() as i32;
-    let target_h = ((lh as f64) * dpi_scale).round() as i32;
-    let w = target_w.min(host.width.max(180));
-    let h = target_h.min(host.height.max(220));
-    let pad_x = (8.0 * dpi_scale).round() as i32;
-    let pad_y = (10.0 * dpi_scale).round() as i32;
+    let w = ((lw as f64) * dpi_scale).round() as i32;
+    let h = ((lh as f64) * dpi_scale).round() as i32;
+    let fallback_anchor;
+    let anchor = match anchor_logical {
+        Some(a) => a,
+        None => {
+            fallback_anchor = default_anchor_rect_logical(cfg.scale, cfg.compact_bar_visible);
+            &fallback_anchor
+        }
+    };
+    let anchor_phys = scale_anchor_to_phys(anchor, dpi_scale);
+    let off_x = ((cfg.offset_x as f64) * dpi_scale).round() as i32;
+    let off_y = ((cfg.offset_y as f64) * dpi_scale).round() as i32;
 
     let raw_x = match cfg.dock_side.as_str() {
-        "left" => host.x + pad_x,
-        "right" => host.x + host.width - w - pad_x,
-        _ => host.x + host.width - w - ((cfg.offset_x as f64) * dpi_scale).round() as i32,
+        "left" => host.x - anchor_phys.x,
+        "right" => host.x + host.width - (anchor_phys.x + anchor_phys.width),
+        _ => host.x + host.width - (anchor_phys.x + anchor_phys.width) - off_x,
     };
-    let raw_y = match cfg.dock_side.as_str() {
-        "left" | "right" => host.y + host.height - h - pad_y,
-        _ => host.y + host.height - h - ((cfg.offset_y as f64) * dpi_scale).round() as i32,
-    };
+    let raw_y = host.y + host.height - (anchor_phys.y + anchor_phys.height) - off_y;
 
-    let min_x = host.x;
-    let max_x = (host.x + host.width - w).max(min_x);
-    let min_y = host.y;
-    let max_y = (host.y + host.height - h).max(min_y);
+    let host_rect = ScreenRect {
+        x: host.x,
+        y: host.y,
+        width: host.width,
+        height: host.height,
+    };
+    let (cx, cy) = clamp_window_in_bounds_by_anchor(raw_x, raw_y, host_rect, anchor_phys);
 
     ScreenRect {
-        x: raw_x.clamp(min_x, max_x),
-        y: raw_y.clamp(min_y, max_y),
+        x: cx,
+        y: cy,
         width: w,
         height: h,
     }
+}
+
+/// 计算挂件人物相对于所在物理显示器工作区的逻辑可用空间，驱动前端 HUD/气泡智能避让
+pub fn compute_placement_metrics(
+    win_rect: ScreenRect,
+    work_area: ScreenRect,
+    anchor_logical: &LogicalRect,
+    dpi: f64,
+) -> PlacementMetrics {
+    let safe_dpi = if dpi.is_finite() && dpi > 0.1 { dpi } else { 1.0 };
+    let anchor_phys = scale_anchor_to_phys(anchor_logical, safe_dpi);
+    let anchor_screen_top = win_rect.y + anchor_phys.y;
+    let anchor_screen_bottom = anchor_screen_top + anchor_phys.height;
+    let anchor_center_x = (win_rect.x + anchor_phys.x) as f64 + (anchor_phys.width as f64) / 2.0;
+
+    PlacementMetrics {
+        space_top: ((anchor_screen_top - work_area.y) as f64 / safe_dpi).max(0.0),
+        space_bottom: ((work_area.y + work_area.height - anchor_screen_bottom) as f64 / safe_dpi)
+            .max(0.0),
+        anchor_center_screen_x: (anchor_center_x - work_area.x as f64) / safe_dpi,
+        work_width: (work_area.width as f64 / safe_dpi).max(1.0),
+        window_width: (win_rect.width as f64 / safe_dpi).max(1.0),
+        anchor_left: anchor_logical.x,
+        anchor_top: anchor_logical.y,
+        anchor_width: anchor_logical.width,
+        anchor_height: anchor_logical.height,
+    }
+}
+
+fn placement_differs(a: &PlacementMetrics, b: &PlacementMetrics) -> bool {
+    (a.space_top - b.space_top).abs() > 1.0
+        || (a.space_bottom - b.space_bottom).abs() > 1.0
+        || (a.anchor_center_screen_x - b.anchor_center_screen_x).abs() > 1.0
+        || (a.work_width - b.work_width).abs() > 1.0
+        || (a.window_width - b.window_width).abs() > 1.0
+        || (a.anchor_left - b.anchor_left).abs() > 1.0
+        || (a.anchor_top - b.anchor_top).abs() > 1.0
+        || (a.anchor_width - b.anchor_width).abs() > 1.0
+        || (a.anchor_height - b.anchor_height).abs() > 1.0
 }
 
 pub fn point_in_any_logical_rect_with_margin(
@@ -181,7 +356,7 @@ pub fn point_in_any_logical_rect_with_margin(
     })
 }
 
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn point_in_any_logical_rect(x: f64, y: f64, rects: &[LogicalRect]) -> bool {
     point_in_any_logical_rect_with_margin(x, y, rects, 2.0)
 }
@@ -205,6 +380,17 @@ impl AppCore {
         let dsh_adapter = DeepSeekAdapter::new(dsh_dir(), None);
         let dialogue = DialogueCatalog::load_from_file(&resources.dialogue_json);
 
+        // 启动时同步执行一次轻量化进程与前台探测（~2ms），杜绝首帧因空状态闪现错误主题角色
+        let init_probe = probe_harnesses();
+        let init_fg = init_probe.foreground_harness.clone();
+        let init_active = init_fg
+            .clone()
+            .or_else(|| init_probe.running.first().cloned())
+            .unwrap_or_else(|| "antigravity".to_string());
+        let init_host_bounds = init_probe
+            .foreground_bounds
+            .filter(|fb| !fb.minimized && fb.width >= 320 && fb.height >= 240);
+
         let inner = InnerState {
             config,
             last_config_json,
@@ -218,16 +404,18 @@ impl AppCore {
             easter_egg: MultiHarnessEasterEgg::default(),
             expression_packs,
             expressions_base_dir,
-            probe: HarnessProbeSnapshot::default(),
-            debounced_fg: None,
-            pending_fg: None,
+            probe: init_probe,
+            debounced_fg: init_fg.clone(),
+            pending_fg: init_fg.clone(),
             pending_fg_since: None,
-            last_focused_harness: None,
-            last_active_harness: "antigravity".to_string(),
-            last_host_bounds: None,
+            last_focused_harness: init_fg,
+            last_active_harness: init_active,
+            last_host_bounds: init_host_bounds,
             drag: None,
             context_menu_open: false,
             hit_rects: Vec::new(),
+            anchor_rect: None,
+            last_placement: None,
             last_ignore_cursor: None,
             had_running_target_harness: false,
             auto_exit_armed_at: None,
@@ -246,7 +434,12 @@ impl AppCore {
     }
 
     pub fn compute_theme_locked(&self, st: &InnerState) -> ResolvedTheme {
-        let sys_dark = detect_system_is_dark();
+        // 仅当用户显式选择「跟随系统」时才读取 Windows 深浅色配置
+        let sys_dark = if st.config.theme_source_mode == "system" {
+            detect_system_is_dark()
+        } else {
+            false
+        };
         resolve_multi_harness_theme(&ThemeResolveInput {
             theme_source_mode: &st.config.theme_source_mode,
             running_harnesses: &st.probe.running,
@@ -363,6 +556,7 @@ impl AppCore {
             },
             "updateState": update_state,
             "ledger": ledger_snap,
+            "placement": st.last_placement,
         })
     }
 
@@ -615,6 +809,7 @@ impl AppCore {
             return;
         }
 
+        let placed_rect: Option<ScreenRect>;
         if st.config.display_mode == "host" {
             #[cfg(windows)]
             let own_focused =
@@ -642,7 +837,14 @@ impl AppCore {
                 return;
             };
 
-            let target = compute_host_docked_bounds(host_bounds, &st.config, dpi_scale);
+            let anchor_logical =
+                resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
+            let target = compute_host_docked_bounds(
+                host_bounds,
+                &st.config,
+                dpi_scale,
+                Some(&anchor_logical),
+            );
             #[cfg(windows)]
             {
                 let need_move = get_window_rect_win32(hwnd)
@@ -666,12 +868,21 @@ impl AppCore {
                     );
                 }
             }
+            placed_rect = Some(target);
         } else {
             let (lw, lh) = compute_window_dims_logical(st.config.scale);
             let w_phys = ((lw as f64) * dpi_scale).round() as i32;
             let h_phys = ((lh as f64) * dpi_scale).round() as i32;
-            let (placed, _) =
-                clamp_rect_to_work_area(st.config.desktop_x, st.config.desktop_y, w_phys, h_phys);
+            let anchor_logical =
+                resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
+            let anchor_phys = scale_anchor_to_phys(&anchor_logical, dpi_scale);
+            let (placed, _) = clamp_rect_to_work_area_with_anchor(
+                st.config.desktop_x,
+                st.config.desktop_y,
+                w_phys,
+                h_phys,
+                anchor_phys,
+            );
             let always_top = st.config.always_on_top;
             #[cfg(windows)]
             {
@@ -695,6 +906,101 @@ impl AppCore {
                         true,
                     );
                 }
+            }
+            placed_rect = Some(placed);
+        }
+
+        let placement_to_emit = if let Some(rect) = placed_rect {
+            let anchor_logical =
+                resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
+            let anchor_phys = scale_anchor_to_phys(&anchor_logical, dpi_scale);
+            let area = get_work_area_nearest(
+                rect.x + anchor_phys.x + anchor_phys.width / 2,
+                rect.y + anchor_phys.y + anchor_phys.height / 2,
+            );
+            let metrics = compute_placement_metrics(rect, area, &anchor_logical, dpi_scale);
+            let changed = st
+                .last_placement
+                .as_ref()
+                .map(|prev| placement_differs(prev, &metrics))
+                .unwrap_or(true);
+            if changed {
+                st.last_placement = Some(metrics.clone());
+                Some(metrics)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        drop(st);
+
+        if let Some(metrics) = placement_to_emit {
+            let _ = win.emit("shittim-widget:placement", metrics);
+        }
+    }
+
+    pub fn update_hit_and_anchor(
+        &self,
+        app: &AppHandle,
+        rects: Vec<LogicalRect>,
+        anchor: Option<LogicalRect>,
+    ) {
+        let mut anchor_changed = false;
+        let is_dragging;
+        {
+            let mut st = self.inner.lock().unwrap();
+            st.hit_rects = rects;
+            is_dragging = st.drag.is_some();
+            if let Some(next_raw) = anchor {
+                let resolved = resolve_effective_anchor_logical(&st.config, Some(&next_raw));
+                let differs = st
+                    .anchor_rect
+                    .as_ref()
+                    .map(|prev| {
+                        (prev.x - resolved.x).abs() > 1.5
+                            || (prev.y - resolved.y).abs() > 1.5
+                            || (prev.width - resolved.width).abs() > 1.5
+                            || (prev.height - resolved.height).abs() > 1.5
+                    })
+                    .unwrap_or(true);
+                if differs {
+                    st.anchor_rect = Some(resolved);
+                    anchor_changed = true;
+                }
+            }
+        }
+        if anchor_changed && !is_dragging {
+            self.sync_window_placement(app);
+        }
+    }
+
+    fn emit_placement_for_rect(&self, app: &AppHandle, rect: ScreenRect, dpi: f64) {
+        let placement_to_emit = {
+            let mut st = self.inner.lock().unwrap();
+            let anchor_logical =
+                resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
+            let anchor_phys = scale_anchor_to_phys(&anchor_logical, dpi);
+            let area = get_work_area_nearest(
+                rect.x + anchor_phys.x + anchor_phys.width / 2,
+                rect.y + anchor_phys.y + anchor_phys.height / 2,
+            );
+            let metrics = compute_placement_metrics(rect, area, &anchor_logical, dpi);
+            let changed = st
+                .last_placement
+                .as_ref()
+                .map(|prev| placement_differs(prev, &metrics))
+                .unwrap_or(true);
+            if changed {
+                st.last_placement = Some(metrics.clone());
+                Some(metrics)
+            } else {
+                None
+            }
+        };
+        if let Some(metrics) = placement_to_emit {
+            if let Some(win) = app.get_webview_window("widget") {
+                let _ = win.emit("shittim-widget:placement", metrics);
             }
         }
     }
@@ -740,6 +1046,12 @@ impl AppCore {
             }
 
             let next = merge_config(&st.config, &patch);
+            let layout_changed = next.scale != st.config.scale
+                || next.compact_bar_visible != st.config.compact_bar_visible
+                || next.render_mode != st.config.render_mode;
+            if layout_changed {
+                st.anchor_rect = None;
+            }
             shortcuts_changed =
                 next.recall_shortcut != prev_recall || next.unblock_shortcut != prev_unblock;
             st.config = next;
@@ -783,27 +1095,33 @@ impl AppCore {
                 return;
             };
             let dpi = win.scale_factor().unwrap_or(1.0);
-            let scale = self.inner.lock().unwrap().config.scale;
-            let (lw, lh) = compute_window_dims_logical(scale);
-            let w_phys = ((lw as f64) * dpi).round() as i32;
-            let h_phys = ((lh as f64) * dpi).round() as i32;
+            let anchor_phys = {
+                let st = self.inner.lock().unwrap();
+                let anchor_logical =
+                    resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
+                scale_anchor_to_phys(&anchor_logical, dpi)
+            };
             #[cfg(windows)]
             let cur_pt = win
                 .hwnd()
                 .ok()
                 .and_then(|h| get_window_rect_win32(h.0 as isize))
-                .map(|r| (r.x, r.y))
+                .map(|r| {
+                    (
+                        r.x + anchor_phys.x + anchor_phys.width / 2,
+                        r.y + anchor_phys.y + anchor_phys.height / 2,
+                    )
+                })
                 .unwrap_or((0, 0));
             #[cfg(not(windows))]
             let cur_pt = (0, 0);
             let area = get_work_area_nearest(cur_pt.0, cur_pt.1);
-            let pad = (12.0 * dpi).round() as i32;
             let dx = if side == "left" {
-                area.x + pad
+                area.x - anchor_phys.x
             } else {
-                area.x + area.width - w_phys - pad
+                area.x + area.width - (anchor_phys.x + anchor_phys.width)
             };
-            let dy = area.y + area.height - h_phys - pad;
+            let dy = area.y + area.height - (anchor_phys.y + anchor_phys.height);
             let _ = self.apply_config_update(
                 app,
                 &serde_json::json!({ "desktopX": dx, "desktopY": dy }),
@@ -812,7 +1130,7 @@ impl AppCore {
         } else {
             let _ = self.apply_config_update(
                 app,
-                &serde_json::json!({ "dockSide": side, "offsetX": 8, "offsetY": 10 }),
+                &serde_json::json!({ "dockSide": side, "offsetX": 0, "offsetY": 0 }),
                 true,
             );
         }
@@ -823,8 +1141,8 @@ impl AppCore {
             app,
             &serde_json::json!({
                 "dockSide": "right",
-                "offsetX": 20,
-                "offsetY": 16,
+                "offsetX": 0,
+                "offsetY": 0,
                 "desktopX": null,
                 "desktopY": null
             }),
@@ -904,6 +1222,9 @@ impl AppCore {
                 let display_mode = st.config.display_mode.clone();
                 let last_host = st.last_host_bounds;
                 let always_top = st.config.always_on_top || display_mode == "host";
+                let anchor_logical =
+                    resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
+                let anchor_phys = scale_anchor_to_phys(&anchor_logical, dpi);
                 let Some(ref mut drag) = st.drag else {
                     return serde_json::json!({ "moved": false });
                 };
@@ -922,10 +1243,16 @@ impl AppCore {
 
                 if display_mode == "host" {
                     if let Some(hb) = last_host {
-                        let max_x = (hb.x + hb.width - w).max(hb.x);
-                        let max_y = (hb.y + hb.height - h).max(hb.y);
-                        nx = nx.clamp(hb.x, max_x);
-                        ny = ny.clamp(hb.y, max_y);
+                        let host_rect = ScreenRect {
+                            x: hb.x,
+                            y: hb.y,
+                            width: hb.width,
+                            height: hb.height,
+                        };
+                        let clamped =
+                            clamp_window_in_bounds_by_anchor(nx, ny, host_rect, anchor_phys);
+                        nx = clamped.0;
+                        ny = clamped.1;
                     }
                 }
                 if newly_dragged {
@@ -944,6 +1271,16 @@ impl AppCore {
                 move_target.4,
                 false,
             );
+            self.emit_placement_for_rect(
+                app,
+                ScreenRect {
+                    x: move_target.0,
+                    y: move_target.1,
+                    width: move_target.2,
+                    height: move_target.3,
+                },
+                dpi,
+            );
             if move_target.5 {
                 self.publish_snapshot(app);
             }
@@ -957,37 +1294,48 @@ impl AppCore {
                     return serde_json::json!({ "moved": false });
                 };
                 st.sm.handle_pointer_up();
+                let anchor_logical =
+                    resolve_effective_anchor_logical(&st.config, st.anchor_rect.as_ref());
                 (
                     drag.moved,
                     st.config.display_mode.clone(),
                     st.config.snap_to_edge,
                     st.last_host_bounds,
+                    scale_anchor_to_phys(&anchor_logical, dpi),
                 )
             };
 
             if finish_info.0 {
                 #[cfg(windows)]
                 if let Some(b) = get_window_rect_win32(hwnd) {
+                    let anchor_phys = finish_info.4;
+                    let snap_px = (SNAP_THRESHOLD_LOGICAL * dpi).round() as i32;
                     if finish_info.1 == "host" {
                         if let Some(hb) = finish_info.3 {
-                            let snap_px = (32.0 * dpi).round() as i32;
-                            let dock_side = if finish_info.2 {
-                                if b.x - hb.x < snap_px {
-                                    "left"
-                                } else if hb.x + hb.width - (b.x + b.width) < snap_px {
-                                    "right"
-                                } else {
-                                    ""
-                                }
-                            } else {
-                                ""
+                            let host_rect = ScreenRect {
+                                x: hb.x,
+                                y: hb.y,
+                                width: hb.width,
+                                height: hb.height,
                             };
-                            let offset_x =
-                                (((hb.x + hb.width - b.x - b.width).max(0)) as f64 / dpi).round()
-                                    as i32;
-                            let offset_y =
-                                (((hb.y + hb.height - b.y - b.height).max(0)) as f64 / dpi).round()
-                                    as i32;
+                            let (nx, ny, dock_side) = snap_window_in_bounds_by_anchor(
+                                b.x,
+                                b.y,
+                                host_rect,
+                                anchor_phys,
+                                snap_px,
+                                finish_info.2,
+                            );
+                            let offset_x = (((hb.x + hb.width)
+                                - (nx + anchor_phys.x + anchor_phys.width))
+                                .max(0) as f64
+                                / dpi)
+                                .round() as i32;
+                            let offset_y = (((hb.y + hb.height)
+                                - (ny + anchor_phys.y + anchor_phys.height))
+                                .max(0) as f64
+                                / dpi)
+                                .round() as i32;
                             let _ = self.apply_config_update(
                                 app,
                                 &serde_json::json!({
@@ -999,22 +1347,21 @@ impl AppCore {
                             );
                         }
                     } else {
-                        let area = get_work_area_nearest(b.x, b.y);
-                        let mut x = b.x;
-                        let max_y = (area.y + area.height - b.height).max(area.y);
-                        let y = b.y.clamp(area.y, max_y);
-                        let snap_px = (36.0 * dpi).round() as i32;
-                        let edge_pad = (8.0 * dpi).round() as i32;
-                        if finish_info.2 {
-                            if x - area.x < snap_px {
-                                x = area.x + edge_pad;
-                            } else if area.x + area.width - (x + b.width) < snap_px {
-                                x = area.x + area.width - b.width - edge_pad;
-                            }
-                        }
+                        let area = get_work_area_nearest(
+                            b.x + anchor_phys.x + anchor_phys.width / 2,
+                            b.y + anchor_phys.y + anchor_phys.height / 2,
+                        );
+                        let (nx, ny, _) = snap_window_in_bounds_by_anchor(
+                            b.x,
+                            b.y,
+                            area,
+                            anchor_phys,
+                            snap_px,
+                            finish_info.2,
+                        );
                         let _ = self.apply_config_update(
                             app,
-                            &serde_json::json!({ "desktopX": x, "desktopY": y }),
+                            &serde_json::json!({ "desktopX": nx, "desktopY": ny }),
                             true,
                         );
                     }

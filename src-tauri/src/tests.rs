@@ -1,5 +1,7 @@
 use crate::app_state::{
-    compute_host_docked_bounds, compute_window_dims_logical, point_in_any_logical_rect, LogicalRect,
+    clamp_window_in_bounds_by_anchor, compute_host_docked_bounds, compute_placement_metrics,
+    compute_window_dims_logical, default_anchor_rect_logical, point_in_any_logical_rect,
+    scale_anchor_to_phys, snap_window_in_bounds_by_anchor, LogicalRect,
 };
 use crate::runtime::adapters::codex::{parse_codex_rate_limits, CodexAdapter};
 use crate::runtime::adapters::deepseek::{find_zstd_frame_offsets, DeepSeekAdapter};
@@ -21,7 +23,7 @@ use crate::runtime::theme::{
     ThemeResolveInput,
 };
 use crate::runtime::updater::{apply_mirror, extract_zip_safe, is_newer_version, is_throttled};
-use crate::runtime::watcher::{classify_process_name, WindowBounds};
+use crate::runtime::watcher::{classify_process_name, ScreenRect, WindowBounds};
 use chrono::{Local, TimeZone};
 use std::fs;
 use std::io::Write;
@@ -47,6 +49,8 @@ fn config_defaults_and_bounds_match_v2_spec() {
     assert_eq!(d.dialogue_lang, "auto");
     assert!(d.idle_chatter_enabled);
     assert_eq!(d.bubble_page, "quota");
+    assert_eq!(d.offset_x, 0);
+    assert_eq!(d.offset_y, 0);
 
     let norm = normalize_config_value(&serde_json::json!({
         "scale": 999,
@@ -271,6 +275,38 @@ fn dsh_cordis_patch_theme_and_conflict_arbitration() {
     assert!(resolved.has_theme_conflict);
     assert!(!resolved.is_night);
     assert_eq!(resolved.decided_harness.as_deref(), Some("codex"));
+
+    // 未启动任何应用且 Windows 为浅色时，默认模式仍优先读取已配置的 Antigravity 深色，不回退系统浅色
+    let empty_running: Vec<String> = Vec::new();
+    let offline_resolved = resolve_multi_harness_theme(&ThemeResolveInput {
+        theme_source_mode: "active_harness",
+        running_harnesses: &empty_running,
+        foreground_harness: None,
+        last_focused_harness: None,
+        system_is_dark: false,
+        gemini_config_dir: Some(&gemini),
+        codex_dir: Some(&codex),
+        dsh_dir: Some(&dsh),
+        user_data_dir: Some(&dir),
+    });
+    assert!(offline_resolved.is_night);
+    assert_eq!(offline_resolved.decided_harness.as_deref(), Some("antigravity"));
+    assert_eq!(offline_resolved.decided_by, "antigravity");
+
+    // 仅当用户显式切换为跟随系统时，才遵循系统深浅色
+    let sys_resolved = resolve_multi_harness_theme(&ThemeResolveInput {
+        theme_source_mode: "system",
+        running_harnesses: &empty_running,
+        foreground_harness: None,
+        last_focused_harness: None,
+        system_is_dark: false,
+        gemini_config_dir: Some(&gemini),
+        codex_dir: Some(&codex),
+        dsh_dir: Some(&dsh),
+        user_data_dir: Some(&dir),
+    });
+    assert!(!sys_resolved.is_night);
+    assert_eq!(sys_resolved.decided_by, "system");
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -427,9 +463,10 @@ fn host_bounds_clamping_hit_rects_and_process_whitelist() {
     assert_eq!(classify_process_name("DeepSeek Harness.exe"), Some("deepseek"));
     assert_eq!(classify_process_name("codex-command-runner.exe"), None);
 
-    let (lw, lh) = compute_window_dims_logical(210);
-    assert_eq!(lw, 324);
-    assert_eq!(lh, 618);
+    // 双槽位尺寸公式：支持最小缩放贴边时 302px 弹窗向内滑移且外侧留 >=24px 阴影自然衰减区
+    assert_eq!(compute_window_dims_logical(140), (524, 793));
+    assert_eq!(compute_window_dims_logical(210), (454, 892));
+    assert_eq!(compute_window_dims_logical(360), (416, 1105));
 
     let host = WindowBounds {
         x: 100,
@@ -438,9 +475,69 @@ fn host_bounds_clamping_hit_rects_and_process_whitelist() {
         height: 800,
         minimized: false,
     };
-    let docked = compute_host_docked_bounds(host, &WidgetConfig::default(), 1.0);
-    assert!(docked.x >= host.x && docked.x + docked.width <= host.x + host.width);
-    assert!(docked.y >= host.y && docked.y + docked.height <= host.y + host.height);
+    let cfg = WidgetConfig::default();
+    let anchor = default_anchor_rect_logical(cfg.scale, cfg.compact_bar_visible);
+    let anchor_phys = scale_anchor_to_phys(&anchor, 1.0);
+    let docked = compute_host_docked_bounds(host, &cfg, 1.0, None);
+    // 窗口完整尺寸不被压扁，且人物可见区域 0px 精准贴合宿主右下角（透明区允许探出宿主外缘）
+    assert_eq!((docked.width, docked.height), (454, 892));
+    assert_eq!(
+        docked.x + anchor_phys.x + anchor_phys.width,
+        host.x + host.width
+    );
+    assert_eq!(
+        docked.y + anchor_phys.y + anchor_phys.height,
+        host.y + host.height
+    );
+    assert!(docked.x + docked.width > host.x + host.width);
+    assert!(docked.y + docked.height > host.y + host.height);
+
+    // 贴左侧 0px 且保留自由高度偏移
+    let mut left_cfg = cfg.clone();
+    left_cfg.dock_side = "left".into();
+    left_cfg.offset_y = 200;
+    let docked_left = compute_host_docked_bounds(host, &left_cfg, 1.0, Some(&anchor));
+    assert_eq!(docked_left.x + anchor_phys.x, host.x);
+    assert_eq!(
+        docked_left.y + anchor_phys.y + anchor_phys.height,
+        host.y + host.height - 200
+    );
+
+    // 人物贴顶边与四边 24px 吸附验证
+    let work = ScreenRect {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1040,
+    };
+    let (clamped_x, clamped_y) = clamp_window_in_bounds_by_anchor(-999, -999, work, anchor_phys);
+    assert_eq!(clamped_x + anchor_phys.x, work.x);
+    assert_eq!(clamped_y + anchor_phys.y, work.y);
+
+    // 距离左上各 18px（<= 24px）应自动吸附到 0px
+    let (snap_x, snap_y, side) = snap_window_in_bounds_by_anchor(
+        work.x - anchor_phys.x + 18,
+        work.y - anchor_phys.y + 18,
+        work,
+        anchor_phys,
+        24,
+        true,
+    );
+    assert_eq!(snap_x + anchor_phys.x, work.x);
+    assert_eq!(snap_y + anchor_phys.y, work.y);
+    assert_eq!(side, "left");
+
+    // 贴顶时 space_top == 0 且 space_bottom > 0，前端可据此自动向人物下方翻转弹窗
+    let top_rect = ScreenRect {
+        x: snap_x,
+        y: snap_y,
+        width: 454,
+        height: 892,
+    };
+    let metrics = compute_placement_metrics(top_rect, work, &anchor, 1.0);
+    assert_eq!(metrics.space_top, 0.0);
+    assert!(metrics.space_bottom > 500.0);
+    assert!((metrics.anchor_center_screen_x - 105.0).abs() < 0.5);
 
     let rects = vec![LogicalRect {
         x: 50.0,

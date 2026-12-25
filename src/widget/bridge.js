@@ -62,6 +62,8 @@
     onRecoverWebgl: (fn) => onChannel("shittim-widget:recover-webgl", fn),
     onEasterEgg: (fn) => onChannel("shittim-widget:easter-egg", fn),
     onUpdateReady: (fn) => onChannel("shittim-widget:update-ready", fn),
+    onPlacement: (fn) => onChannel("shittim-widget:placement", fn),
+    reportAnchorRect: () => schedulePushHitRects(),
   };
 
   // ==================== 动态交互矩形表同步（驱动 Windows 无钩子透明穿透） ====================
@@ -94,13 +96,46 @@
     return rects;
   }
 
+  function collectAnchorRect() {
+    const stage = document.getElementById("stageWrap");
+    if (!stage || stage.hidden) return null;
+    const sr = stage.getBoundingClientRect();
+    if (sr.width <= 1 || sr.height <= 1) return null;
+    let left = sr.left;
+    let top = sr.top;
+    let right = sr.right;
+    let bottom = sr.bottom;
+
+    const compact = document.getElementById("compactBar");
+    if (compact && !compact.hidden) {
+      const cs = window.getComputedStyle(compact);
+      if (cs.display !== "none" && cs.visibility !== "hidden") {
+        const cr = compact.getBoundingClientRect();
+        if (cr.width > 1 && cr.height > 1) {
+          left = Math.min(left, cr.left);
+          top = Math.min(top, cr.top);
+          right = Math.max(right, cr.right);
+          bottom = Math.max(bottom, cr.bottom);
+        }
+      }
+    }
+
+    return {
+      x: Math.round(left),
+      y: Math.round(top),
+      width: Math.round(right - left),
+      height: Math.round(bottom - top),
+    };
+  }
+
   function pushHitRectsNow() {
     syncRaf = 0;
     const rects = collectVisibleInteractiveRects();
-    const key = JSON.stringify(rects);
+    const anchor = collectAnchorRect();
+    const key = JSON.stringify({ rects, anchor });
     if (key === lastSerialized) return;
     lastSerialized = key;
-    void invoke("update_hit_rects", { rects }).catch(() => {});
+    void invoke("update_hit_rects", { rects, anchor }).catch(() => {});
   }
 
   function schedulePushHitRects() {
@@ -116,7 +151,7 @@
     mo.observe(root, {
       attributes: true,
       subtree: true,
-      attributeFilter: ["class", "style", "hidden"],
+      attributeFilter: ["class", "style", "hidden", "data-popover-side", "data-open"],
     });
 
     if (typeof ResizeObserver === "function") {
@@ -126,6 +161,7 @@
     }
 
     window.addEventListener("resize", schedulePushHitRects);
+    window.addEventListener("shittim-layout-changed", schedulePushHitRects);
     setInterval(pushHitRectsNow, 450);
     schedulePushHitRects();
   }

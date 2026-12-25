@@ -183,31 +183,41 @@ function resolveMultiHarnessTheme(params = {}) {
   }
 
   let decidedHarness = null;
-  let isNight = systemIsDark;
-  let decidedBy = "system";
+  let isNight = false;
+  let decidedBy = "default";
 
   if (themeSourceMode === "system") {
     isNight = systemIsDark;
     decidedBy = "system";
   } else if (["antigravity", "codex", "deepseek"].includes(themeSourceMode)) {
     decidedHarness = themeSourceMode;
-    isNight = perHarness[themeSourceMode].isNight;
-    decidedBy = perHarness[themeSourceMode].source;
-  } else {
-    // 默认 active_harness：优先当前前台焦点 Harness -> 上次焦点 Harness -> 当前运行中第一个 -> 系统主题
-    const candidate =
-      (foregroundHarness && perHarness[foregroundHarness] ? foregroundHarness : null) ||
-      (lastFocusedHarness && perHarness[lastFocusedHarness] ? lastFocusedHarness : null) ||
-      runningList[0] ||
-      null;
-
-    if (candidate) {
-      decidedHarness = candidate;
-      isNight = perHarness[candidate].isNight;
-      decidedBy = perHarness[candidate].source;
+    if (perHarness[themeSourceMode].explicit) {
+      isNight = perHarness[themeSourceMode].isNight;
+      decidedBy = perHarness[themeSourceMode].source;
     } else {
-      isNight = systemIsDark;
-      decidedBy = "system";
+      isNight = false;
+      decidedBy = "default";
+    }
+  } else {
+    // 默认模式仅依据三端自身样式，不探测/回退 Windows 配色：
+    // 优先前台焦点 -> 上次焦点 -> 运行中应用 -> 本机已配置顺序 (AGY -> Codex -> DSH)
+    const order = [];
+    const pushUnique = (h) => {
+      if (h && perHarness[h] && !order.includes(h)) order.push(h);
+    };
+    pushUnique(foregroundHarness);
+    pushUnique(lastFocusedHarness);
+    for (const h of runningList) pushUnique(h);
+    for (const h of ["antigravity", "codex", "deepseek"]) pushUnique(h);
+
+    const matched = order.find((h) => perHarness[h].explicit) || null;
+    if (matched) {
+      decidedHarness = matched;
+      isNight = perHarness[matched].isNight;
+      decidedBy = perHarness[matched].source;
+    } else {
+      isNight = false;
+      decidedBy = "default";
     }
   }
 

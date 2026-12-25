@@ -21,8 +21,8 @@ const DEFAULT_CONFIG = Object.freeze({
   displayMode: "host", // "host"（跟随当前活跃 Harness 窗口） | "desktop"（桌面常驻置顶）
   scale: 210, // 140 - 360 px
   dockSide: "right", // "" | "left" | "right"
-  offsetX: 20,
-  offsetY: 16,
+  offsetX: 0,
+  offsetY: 0,
   desktopX: null,
   desktopY: null,
   alwaysOnTop: true,

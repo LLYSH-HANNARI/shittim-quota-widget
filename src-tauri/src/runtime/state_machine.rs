@@ -85,7 +85,7 @@ impl WidgetStateMachine {
         true
     }
 
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn clear_transient(&mut self) -> bool {
         self.transient_until = None;
         self.transient_state.take().is_some()

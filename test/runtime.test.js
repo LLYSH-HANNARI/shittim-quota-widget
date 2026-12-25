@@ -111,6 +111,8 @@ test("配置规范化与安全默认值校验（默认静音、默认纯净只�
   assert.equal(cfg.dialogueLang, "auto");
   assert.equal(cfg.idleChatterEnabled, true);
   assert.equal(cfg.manualFiveHour, 100);
+  assert.equal(cfg.offsetX, 0);
+  assert.equal(cfg.offsetY, 0);
 
   assert.equal(resolveSystemDialogueLang("zh-CN"), "zh");
   assert.equal(resolveSystemDialogueLang("zh-TW"), "zh");
@@ -417,6 +419,35 @@ test("三端主题冲突检测与前台焦点窗口仲裁（Antigravity 黑夜 v
     assert.equal(onCodex.isNight, false);
     assert.equal(onCodex.hasThemeConflict, true);
     assert.equal(onCodex.decidedBy, "codex");
+
+    // 无运行应用且系统浅色时，默认模式仍按三端本机配置解析（AGY 深色优先），绝不回退 Windows 浅色
+    const offline = resolveMultiHarnessTheme({
+      themeSourceMode: "active_harness",
+      runningHarnesses: [],
+      foregroundHarness: null,
+      geminiConfigDir: geminiDir,
+      codexDir,
+      dshDir,
+      userDataDir: path.join(tmpDir, "userdata"),
+      systemIsDark: false,
+    });
+    assert.equal(offline.isNight, true);
+    assert.equal(offline.decidedBy, "antigravity");
+    assert.equal(offline.decidedHarness, "antigravity");
+
+    // 手动选跟随系统时才遵循 systemIsDark
+    const sysOnly = resolveMultiHarnessTheme({
+      themeSourceMode: "system",
+      runningHarnesses: [],
+      foregroundHarness: null,
+      geminiConfigDir: geminiDir,
+      codexDir,
+      dshDir,
+      userDataDir: path.join(tmpDir, "userdata"),
+      systemIsDark: false,
+    });
+    assert.equal(sysOnly.isNight, false);
+    assert.equal(sysOnly.decidedBy, "system");
 
     // 验证 DSH 优先读取 profiles/desktop/cordis.patch.yml 中的 ui-theme.preference，不被浅色皮肤误判为阿罗娜
     fs.writeFileSync(
