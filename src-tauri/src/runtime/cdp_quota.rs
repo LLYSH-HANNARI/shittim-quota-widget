@@ -432,12 +432,17 @@ pub fn read_shortcut_patch_status() -> ShortcutPatchStatus {
 
 /// 一键修补桌面与开始菜单中现有的 Antigravity.exe 快捷方式（自动备份原参数，支持随时完整还原）
 #[cfg(windows)]
-pub fn patch_existing_antigravity_shortcuts(port: u16) -> Result<ShortcutPatchStatus> {
+pub fn patch_existing_antigravity_shortcuts(
+    port: u16,
+    lang: crate::runtime::i18n::UiLang,
+) -> Result<ShortcutPatchStatus> {
+    use crate::runtime::i18n;
     use crate::runtime::paths::{write_text_atomic, CREATE_NO_WINDOW};
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
-    let backup_path = shortcut_backup_file().ok_or_else(|| anyhow::anyhow!("无法定位快捷方式备份路径"))?;
+    let backup_path =
+        shortcut_backup_file().ok_or_else(|| anyhow::anyhow!(i18n::cdp_err_backup_path(lang)))?;
     let mut backups: Vec<ShortcutBackupEntry> = fs::read_to_string(&backup_path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -461,7 +466,7 @@ if ($startMenu -and (Test-Path $startMenu)) {{
 }}
 $found = @()
 foreach ($lnk in $links) {{
-  if ($lnk.Name -like '*额度同步版*') {{ continue }}
+  if ($lnk.Name -like '*额度同步版*' -or $lnk.Name -like '*Quota Sync*' -or $lnk.Name -like '*クォータ同期*') {{ continue }}
   $sc = $ws.CreateShortcut($lnk.FullName)
   $tp = [string]$sc.TargetPath
   if (-not $tp) {{ continue }}
@@ -484,12 +489,12 @@ $found | ConvertTo-Json -Compress -Depth 3"#
         .output()?;
 
     if !out.status.success() {
-        bail!("扫描并修补现有快捷方式失败");
+        bail!("{}", i18n::cdp_err_patch_failed(lang));
     }
 
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if stdout.is_empty() {
-        bail!("未在桌面或开始菜单找到指向 Antigravity.exe 的现有快捷方式，请使用「一键创建桌面快捷方式」");
+        bail!("{}", i18n::cdp_err_no_shortcuts_use_create(lang));
     }
 
     let parsed_val: Value = serde_json::from_str(&stdout)?;
@@ -502,7 +507,7 @@ $found | ConvertTo-Json -Compress -Depth 3"#
     };
 
     if list.is_empty() {
-        bail!("未在桌面或开始菜单找到指向 Antigravity.exe 的现有快捷方式");
+        bail!("{}", i18n::cdp_err_no_shortcuts(lang));
     }
 
     for item in list {
@@ -520,18 +525,23 @@ $found | ConvertTo-Json -Compress -Depth 3"#
 }
 
 #[cfg(not(windows))]
-pub fn patch_existing_antigravity_shortcuts(_port: u16) -> Result<ShortcutPatchStatus> {
-    bail!("当前系统暂不支持修补 Windows 快捷方式")
+pub fn patch_existing_antigravity_shortcuts(
+    _port: u16,
+    lang: crate::runtime::i18n::UiLang,
+) -> Result<ShortcutPatchStatus> {
+    bail!("{}", crate::runtime::i18n::cdp_err_windows_only_patch(lang))
 }
 
 /// 一键还原所有已修补的 Antigravity 快捷方式参数并清理备份
 #[cfg(windows)]
-pub fn restore_patched_antigravity_shortcuts() -> Result<usize> {
+pub fn restore_patched_antigravity_shortcuts(lang: crate::runtime::i18n::UiLang) -> Result<usize> {
+    use crate::runtime::i18n;
     use crate::runtime::paths::CREATE_NO_WINDOW;
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
-    let backup_path = shortcut_backup_file().ok_or_else(|| anyhow::anyhow!("无法定位快捷方式备份路径"))?;
+    let backup_path =
+        shortcut_backup_file().ok_or_else(|| anyhow::anyhow!(i18n::cdp_err_backup_path(lang)))?;
     let backups: Vec<ShortcutBackupEntry> = fs::read_to_string(&backup_path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
@@ -566,21 +576,26 @@ pub fn restore_patched_antigravity_shortcuts() -> Result<usize> {
 }
 
 #[cfg(not(windows))]
-pub fn restore_patched_antigravity_shortcuts() -> Result<usize> {
+pub fn restore_patched_antigravity_shortcuts(_lang: crate::runtime::i18n::UiLang) -> Result<usize> {
     Ok(0)
 }
 
-/// 在用户桌面生成独立的「Antigravity (额度同步版).lnk」快捷方式（不修改宿主原生文件与原快捷方式）
+/// 在用户桌面生成独立的额度同步快捷方式（不修改宿主原生文件与原快捷方式）
 #[cfg(windows)]
-pub fn create_antigravity_cdp_shortcut(port: u16) -> Result<(PathBuf, PathBuf)> {
+pub fn create_antigravity_cdp_shortcut(
+    port: u16,
+    lang: crate::runtime::i18n::UiLang,
+) -> Result<(PathBuf, PathBuf)> {
+    use crate::runtime::i18n;
     use crate::runtime::paths::CREATE_NO_WINDOW;
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
     let exe = detect_antigravity_executable()
-        .ok_or_else(|| anyhow::anyhow!("未自动检测到 Antigravity 安装路径，请先打开一次 Antigravity 后重试"))?;
-    let desktop = dirs::desktop_dir().ok_or_else(|| anyhow::anyhow!("无法定位桌面目录"))?;
-    let lnk_path = desktop.join("Antigravity (额度同步版).lnk");
+        .ok_or_else(|| anyhow::anyhow!(i18n::cdp_exe_not_found(lang)))?;
+    let desktop = dirs::desktop_dir()
+        .ok_or_else(|| anyhow::anyhow!(i18n::cdp_err_desktop_dir(lang)))?;
+    let lnk_path = desktop.join(i18n::cdp_shortcut_filename(lang));
 
     let esc = |s: &str| s.replace('\'', "''");
     let target_s = esc(&exe.to_string_lossy());
@@ -598,7 +613,7 @@ pub fn create_antigravity_cdp_shortcut(port: u16) -> Result<(PathBuf, PathBuf)> 
          $sc.Arguments = '--remote-debugging-port={port}'; \
          $sc.WorkingDirectory = '{work_dir_s}'; \
          $sc.IconLocation = '{target_s},0'; \
-         $sc.Description = '启动 Antigravity 并开放本机 127.0.0.1:{port} 只读额度同步端口'; \
+         $sc.Description = 'Launch Antigravity with local 127.0.0.1:{port} read-only quota sync'; \
          $sc.Save();"
     );
 
@@ -608,14 +623,17 @@ pub fn create_antigravity_cdp_shortcut(port: u16) -> Result<(PathBuf, PathBuf)> 
         .status()?;
 
     if !status.success() || !lnk_path.exists() {
-        bail!("生成桌面快捷方式失败，请检查桌面写入权限");
+        bail!("{}", i18n::cdp_err_create_failed(lang));
     }
     Ok((lnk_path, exe))
 }
 
 #[cfg(not(windows))]
-pub fn create_antigravity_cdp_shortcut(_port: u16) -> Result<(PathBuf, PathBuf)> {
-    bail!("当前系统暂不支持生成 Windows 桌面快捷方式")
+pub fn create_antigravity_cdp_shortcut(
+    _port: u16,
+    lang: crate::runtime::i18n::UiLang,
+) -> Result<(PathBuf, PathBuf)> {
+    bail!("{}", crate::runtime::i18n::cdp_err_windows_only_create(lang))
 }
 
 fn fetch_loopback_targets(port: u16) -> Result<Vec<Value>> {

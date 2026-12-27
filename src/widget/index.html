@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SHITTIM CHEST // 额度挂件</title>
+  <title>Shittim Quota Widget</title>
   <link rel="stylesheet" href="/vendor/spine-player.css" />
   <link rel="stylesheet" href="/widget/widget.css" />
 </head>
@@ -17,20 +17,20 @@
         <div class="hud-head">
           <div class="hud-title-wrap">
             <span id="hudBadge" class="hud-badge">A.R.O.N.A</span>
-            <span id="hudTitle" class="hud-title">剩余额度</span>
+            <span id="hudTitle" class="hud-title" data-i18n="hud.titleQuota">剩余额度</span>
           </div>
           <div class="hud-controls">
-            <button id="btnPrevPage" class="hud-icon-btn" title="上一页" type="button">‹</button>
+            <button id="btnPrevPage" class="hud-icon-btn" data-i18n-title="hud.prevPage" title="上一页" type="button">‹</button>
             <span id="hudPageNum" class="hud-page-num">1/3</span>
-            <button id="btnNextPage" class="hud-icon-btn" title="下一页" type="button">›</button>
-            <button id="btnRefresh" class="hud-icon-btn" title="刷新额度与用量" type="button">↻</button>
-            <button id="btnCloseBubble" class="hud-icon-btn" title="收起面板" type="button">×</button>
+            <button id="btnNextPage" class="hud-icon-btn" data-i18n-title="hud.nextPage" title="下一页" type="button">›</button>
+            <button id="btnRefresh" class="hud-icon-btn" data-i18n-title="hud.refreshTitle" title="刷新额度与用量" type="button">↻</button>
+            <button id="btnCloseBubble" class="hud-icon-btn" data-i18n-title="hud.closeTitle" title="收起面板" type="button">×</button>
           </div>
         </div>
 
         <!-- 三端筛选切换条 -->
         <div id="harnessFilterBar" class="harness-filter-bar">
-          <button class="harness-tab active" data-harness="all" type="button">总览</button>
+          <button class="harness-tab active" data-harness="all" data-i18n="harness.tabAll" type="button">总览</button>
           <button class="harness-tab" data-harness="antigravity" type="button">AGY</button>
           <button class="harness-tab" data-harness="codex" type="button">Codex</button>
           <button class="harness-tab" data-harness="deepseek" type="button">DSH</button>
@@ -44,7 +44,7 @@
               <div class="quota-group">
                 <div class="quota-group-head">
                   <span class="quota-group-name">Antigravity</span>
-                  <span id="ovAgySrc" class="quota-group-tag">本地统计</span>
+                  <span id="ovAgySrc" class="quota-group-tag" data-i18n="hud.tagLocalStats">本地统计</span>
                 </div>
                 <div id="ovAgyBars">
                   <div class="quota-mini-row">
@@ -59,14 +59,14 @@
                   </div>
                 </div>
                 <div id="ovAgySummary" class="quota-summary-row" hidden>
-                  <span id="ovAgySumLeft" class="quota-sum-main">今日 —</span>
-                  <span id="ovAgySumRight" class="quota-sum-sub">本周 —</span>
+                  <span id="ovAgySumLeft" class="quota-sum-main">—</span>
+                  <span id="ovAgySumRight" class="quota-sum-sub">—</span>
                 </div>
               </div>
               <div class="quota-group">
                 <div class="quota-group-head">
                   <span class="quota-group-name">Codex</span>
-                  <span id="ovCodexSrc" class="quota-group-tag">本地统计</span>
+                  <span id="ovCodexSrc" class="quota-group-tag" data-i18n="hud.tagLocalStats">本地统计</span>
                 </div>
                 <div id="ovCodexBars">
                   <div class="quota-mini-row">
@@ -81,8 +81,8 @@
                   </div>
                 </div>
                 <div id="ovCodexSummary" class="quota-summary-row" hidden>
-                  <span id="ovCodexSumLeft" class="quota-sum-main">今日 —</span>
-                  <span id="ovCodexSumRight" class="quota-sum-sub">本周 —</span>
+                  <span id="ovCodexSumLeft" class="quota-sum-main">—</span>
+                  <span id="ovCodexSumRight" class="quota-sum-sub">—</span>
                 </div>
               </div>
             </div>
@@ -92,7 +92,7 @@
               <div id="quotaSingleBars">
                 <div class="quota-item">
                   <div class="quota-row-head">
-                    <span id="quotaLabel1" class="quota-label">5 小时</span>
+                    <span id="quotaLabel1" class="quota-label" data-i18n="hud.window5h">5 小时</span>
                     <span id="quotaPct1" class="quota-pct" data-level="unknown">—</span>
                   </div>
                   <div id="quotaTrack1" class="quota-track" data-level="unknown">
@@ -101,7 +101,7 @@
                 </div>
                 <div id="quotaItem2" class="quota-item">
                   <div class="quota-row-head">
-                    <span id="quotaLabel2" class="quota-label">1 周</span>
+                    <span id="quotaLabel2" class="quota-label" data-i18n="hud.window1w">1 周</span>
                     <span id="quotaPct2" class="quota-pct" data-level="unknown">—</span>
                   </div>
                   <div id="quotaTrack2" class="quota-track" data-level="unknown">
@@ -111,15 +111,15 @@
               </div>
               <div id="quotaSingleSummary" class="quota-single-summary" hidden>
                 <div id="quotaSingleBig" class="usage-big-num">—</div>
-                <div id="quotaSingleSub" class="usage-detail">今日 — 步 · 本周 —</div>
+                <div id="quotaSingleSub" class="usage-detail">—</div>
               </div>
             </div>
 
             <!-- 1C. DSH 无 Token Plan 明确说明 -->
             <div id="quotaNoPlan" class="quota-no-plan" hidden>
-              <div class="quota-no-plan-title">DeepSeek 按实际消耗计费</div>
-              <div id="quotaDshLive" class="usage-detail">今日 — · 0 步</div>
-              <div class="hud-caption">暂无周期额度，点下一页查看用量明细</div>
+              <div class="quota-no-plan-title" data-i18n="hud.dshNoPlanTitle">DeepSeek 按实际消耗计费</div>
+              <div id="quotaDshLive" class="usage-detail">—</div>
+              <div class="hud-caption" data-i18n="hud.dshNoPlanHint">暂无周期额度，点下一页查看用量明细</div>
             </div>
 
             <div id="quotaCaption" class="hud-caption"></div>
@@ -128,12 +128,12 @@
           <!-- 第 2 页：Token 消耗统计（今日 / 本周 / 本月） -->
           <div id="pageUsage" class="hud-page" hidden>
             <div class="usage-header-row">
-              <span id="usagePeriodLabel" class="usage-period-tag">今日用量 · 三端总览</span>
-              <span id="usageSteps" class="usage-steps">0 步</span>
+              <span id="usagePeriodLabel" class="usage-period-tag">—</span>
+              <span id="usageSteps" class="usage-steps">0</span>
             </div>
             <div id="usageTotal" class="usage-big-num">—</div>
-            <div id="usageDetail" class="usage-detail">预估 — · 缓存命中 —</div>
-            <div id="usageBreakdown" class="hud-caption">输入 — · 缓存 — · 输出 —</div>
+            <div id="usageDetail" class="usage-detail">—</div>
+            <div id="usageBreakdown" class="hud-caption">—</div>
           </div>
 
           <!-- 第 3 页：三端运行态与最近单步 -->
@@ -144,8 +144,8 @@
               <span id="rtDsh" class="rt-pill"><i class="rt-dot"></i>DSH</span>
             </div>
             <div id="latestTotal" class="usage-big-num">—</div>
-            <div id="latestDetail" class="usage-detail">暂无调用记录</div>
-            <div id="latestMeta" class="hud-caption">仅统计本地用量数据</div>
+            <div id="latestDetail" class="usage-detail" data-i18n="hud.latestEmpty">暂无新的模型调用记录</div>
+            <div id="latestMeta" class="hud-caption" data-i18n="hud.latestPrivacy">仅统计本地用量数据，不读取对话内容</div>
           </div>
 
           <!-- 临时通知覆层（例如手动刷新 / 新版本提示） -->
@@ -173,16 +173,16 @@
     <!-- 中轴稳定锚定列（人物舞台 + 底部紧凑条，弹窗展开/翻转时位置纹丝不动） -->
     <div class="anchor-column">
       <!-- 中间角色舞台（取消点击缩放，仅表情差分与语音反馈） -->
-      <div id="stageWrap" class="stage-wrap interactive" tabindex="0" role="button" aria-label="什亭额度挂件角色">
+      <div id="stageWrap" class="stage-wrap interactive" tabindex="0" role="button" data-i18n-aria="hud.stageAria" aria-label="什亭额度挂件角色">
         <div id="statusDot" class="status-chip" hidden></div>
         <div id="spineMotion" class="spine-motion">
           <div id="spineContainer" class="spine-container"></div>
-          <img id="sprite2dImg" class="sprite2d-img" hidden draggable="false" alt="角色表情差分" />
+          <img id="sprite2dImg" class="sprite2d-img" hidden draggable="false" data-i18n-alt="hud.spriteAlt" alt="角色表情差分" />
         </div>
       </div>
 
       <!-- 底部可选常驻紧凑条（AGY/Codex 展示剩余 % 进度条；DSH 切简洁文字胶囊） -->
-      <div id="compactBar" class="compact-bar interactive" title="点击展开详情 · 右键打开菜单">
+      <div id="compactBar" class="compact-bar interactive" data-i18n-title="hud.compactTitle" title="点击展开详情 · 右键打开菜单">
         <div id="compactQuotaWrap" class="compact-quota-wrap">
           <div class="compact-pill">
             <span id="compactName1" class="compact-name">5H</span>
@@ -202,12 +202,13 @@
         </div>
         <div id="compactTextOnly" class="compact-text-only" hidden>
           <span id="compactTextBadge" class="compact-name">AGY</span>
-          <span id="compactTextVal" class="compact-text-val">今日 —</span>
+          <span id="compactTextVal" class="compact-text-val">—</span>
         </div>
       </div>
     </div>
   </div>
 
+  <script src="/widget/i18n.js"></script>
   <script src="/widget/bridge.js"></script>
   <script type="module" src="/widget/renderer.js"></script>
 </body>

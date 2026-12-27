@@ -148,14 +148,16 @@ impl HybridQuotaAdapter {
         &mut self,
         cdp_enabled: bool,
         cdp_port: u16,
+        lang: crate::runtime::i18n::UiLang,
     ) -> ManualRefreshResult {
+        use crate::runtime::i18n;
         let now_ms = Utc::now().timestamp_millis();
         if !cdp_enabled {
             self.tick(false, cdp_port);
             return ManualRefreshResult {
                 ok: true,
                 source: "readonly".to_string(),
-                message: "已同步三端本地日志（CDP 额度同步已在面板关闭）".to_string(),
+                message: i18n::quota_refresh_cdp_disabled(lang).to_string(),
             };
         }
         let res = self.reader.warm_models_cache_and_read(cdp_port);
@@ -174,23 +176,20 @@ impl HybridQuotaAdapter {
             return ManualRefreshResult {
                 ok: true,
                 source: "cdp".to_string(),
-                message: format!("已通过本机 CDP 同步额度（5H: {h5}, 1W: {w1}）"),
+                message: i18n::quota_refresh_cdp_synced(lang, &h5, &w1),
             };
         }
         if res.connected {
             return ManualRefreshResult {
                 ok: true,
                 source: "cdp".to_string(),
-                message: "已连上 Antigravity CDP，请在宿主内点开一次 Settings → Models 刷新缓存"
-                    .to_string(),
+                message: i18n::quota_refresh_cdp_connected_no_cache(lang).to_string(),
             };
         }
         ManualRefreshResult {
             ok: true,
             source: "readonly".to_string(),
-            message: format!(
-                "已同步三端日志（未检测到 CDP 端口，需以 --remote-debugging-port={cdp_port} 启动 AGY）"
-            ),
+            message: i18n::quota_refresh_cdp_offline(lang, cdp_port),
         }
     }
 }

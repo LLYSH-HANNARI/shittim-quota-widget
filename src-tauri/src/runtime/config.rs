@@ -44,6 +44,7 @@ pub struct WidgetConfig {
     pub bubble_enabled: bool,
     pub bubble_page: String,
     pub bubble_auto_hide_ms: u64,
+    pub ui_lang: String,
     pub dialogue_lang: String,
     pub idle_chatter_enabled: bool,
     pub compact_bar_visible: bool,
@@ -93,6 +94,7 @@ impl Default for WidgetConfig {
             bubble_enabled: true,
             bubble_page: "quota".into(),
             bubble_auto_hide_ms: 6500,
+            ui_lang: "auto".into(),
             dialogue_lang: "auto".into(),
             idle_chatter_enabled: true,
             compact_bar_visible: true,
@@ -264,6 +266,7 @@ pub fn normalize_config_value(raw: &Value) -> WidgetConfig {
         bubble_enabled: pick_bool(map, "bubbleEnabled", d.bubble_enabled),
         bubble_page: pick_enum(map, "bubblePage", &["quota", "usage", "latest"], &d.bubble_page),
         bubble_auto_hide_ms: auto_hide,
+        ui_lang: pick_enum(map, "uiLang", &["auto", "zh", "jp", "en"], &d.ui_lang),
         dialogue_lang: pick_enum(map, "dialogueLang", &["auto", "zh", "jp", "en"], &d.dialogue_lang),
         idle_chatter_enabled: pick_bool(map, "idleChatterEnabled", d.idle_chatter_enabled),
         compact_bar_visible: pick_bool(map, "compactBarVisible", d.compact_bar_visible),
@@ -389,6 +392,15 @@ pub fn resolve_system_dialogue_lang(system_locale: Option<&str>) -> &'static str
 
 pub fn resolve_effective_dialogue_lang(cfg: &WidgetConfig, system_locale: Option<&str>) -> &'static str {
     match cfg.dialogue_lang.as_str() {
+        "zh" => "zh",
+        "jp" => "jp",
+        "en" => "en",
+        _ => resolve_system_dialogue_lang(system_locale),
+    }
+}
+
+pub fn resolve_effective_ui_lang(cfg: &WidgetConfig, system_locale: Option<&str>) -> &'static str {
+    match cfg.ui_lang.as_str() {
         "zh" => "zh",
         "jp" => "jp",
         "en" => "en",

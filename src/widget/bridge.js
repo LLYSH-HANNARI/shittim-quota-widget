@@ -1,11 +1,10 @@
 "use strict";
 
 /**
- * 什亭额度挂件双运行时桥接层（Electron 原样透传 / Tauri v2 自动适配）
+ * 什亭额度挂件 Tauri v2 前端桥接层
  *
- * - Electron 环境下 window.shittimWidgetApi 已由 preload.js 注入，本脚本直接静默退出；
- * - Tauri v2 环境下自动封装同名 shittimWidgetApi，并实时向 Rust 上报可见交互区域矩形表
- *   （配合 Rust 端 30ms GetCursorPos 轮询实现零全局钩子的精准透明穿透与移回恢复）。
+ * 封装 window.shittimWidgetApi，并实时向 Rust 上报可见交互区域矩形表，
+ * 配合 Rust 端 30ms GetCursorPos 轮询实现零全局钩子的精准透明穿透与移回恢复。
  */
 (() => {
   if (window.shittimWidgetApi) return;

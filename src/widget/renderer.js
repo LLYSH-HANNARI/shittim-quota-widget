@@ -14,14 +14,28 @@ import { spine } from "/vendor/spine-player.js";
   const sprite2dImg = $("sprite2dImg");
   const compactBar = $("compactBar");
 
+  const i18n = window.ShittimI18n;
+  const t = (key, vars) => (i18n ? i18n.t(key, vars) : key);
+
   const PAGES = ["quota", "usage", "latest"];
   const USAGE_PERIODS = ["today", "week", "month"];
-  const HARNESS_LABELS = {
-    all: "三端总览",
-    antigravity: "Antigravity",
-    codex: "Codex",
-    deepseek: "DeepSeek",
-  };
+  function getHarnessLabel(id) {
+    if (id === "all") return t("harness.all");
+    if (id === "antigravity") return "Antigravity";
+    if (id === "codex") return "Codex";
+    if (id === "deepseek") return "DeepSeek";
+    return id || t("harness.local");
+  }
+  function localizeWindowLabel(raw, fallbackKey) {
+    const s = String(raw || "").trim();
+    if (!s || s === "5 小时" || s === "5 小时窗口" || s.toLowerCase() === "5h") {
+      return fallbackKey === "hud.window1w" ? t("hud.window1w") : t("hud.window5h");
+    }
+    if (s === "1 周" || s === "1 周窗口" || s.toLowerCase() === "1w") {
+      return t("hud.window1w");
+    }
+    return s;
+  }
 
   // 自动状态事件防抖冷却（毫秒），避免模型高频步骤触发语音刷屏
   const EVENT_SPEECH_COOLDOWN_MS = {
@@ -1069,15 +1083,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: cfg.manualFiveHour,
         v2: cfg.manualWeekly,
         hasSecond: true,
-        label1: "5 小时",
-        label2: "1 周",
+        label1: t("hud.window5h"),
+        label2: t("hud.window1w"),
         short1: "5H",
         short2: "1W",
-        tag: "手动记录",
+        tag: t("hud.tagManual"),
         todayTok,
         weekTok,
         todaySteps,
-        caption: "当前使用手动填写的剩余额度",
+        caption: t("hud.capManual"),
       };
     }
 
@@ -1089,17 +1103,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: agyQ.fiveHour,
         v2: agyQ.weekly,
         hasSecond: agyQ.weekly !== null,
-        label1: agyQ.model1Label || "5 小时",
-        label2: agyQ.model2Label || "1 周",
+        label1: localizeWindowLabel(agyQ.model1Label, "hud.window5h"),
+        label2: localizeWindowLabel(agyQ.model2Label, "hud.window1w"),
         short1: "5H",
         short2: "1W",
-        tag: agyQ.stale ? "缓存" : "已同步",
+        tag: agyQ.stale ? t("hud.tagCached") : t("hud.tagSynced"),
         todayTok,
         weekTok,
         todaySteps,
-        caption: agyQ.stale
-          ? "显示缓存额度，点右上角 ↻ 刷新"
-          : "已自动同步 Antigravity 实时额度",
+        caption: agyQ.stale ? t("hud.capAgyCached") : t("hud.capAgySynced"),
       };
     }
 
@@ -1111,15 +1123,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: budgetPct,
         v2: null,
         hasSecond: false,
-        label1: `日预算 ${fmtCompactTok(budget)}`,
+        label1: t("hud.budgetLabel", { budget: fmtCompactTok(budget) }),
         label2: "",
         short1: "AGY",
         short2: "",
-        tag: "日预算",
+        tag: t("hud.tagBudget"),
         todayTok,
         weekTok,
         todaySteps,
-        caption: `今日已用 ${fmtCompactTok(todayTok)}`,
+        caption: t("hud.capBudgetUsed", { used: fmtCompactTok(todayTok) }),
       };
     }
 
@@ -1133,13 +1145,11 @@ import { spine } from "/vendor/spine-player.js";
       label2: "",
       short1: "AGY",
       short2: "",
-      tag: cdpOnlineNoCache ? "待刷新" : "本地统计",
+      tag: cdpOnlineNoCache ? t("hud.tagPendingRefresh") : t("hud.tagLocalStats"),
       todayTok,
       weekTok,
       todaySteps,
-      caption: cdpOnlineNoCache
-        ? "已连接端口，点右上角 ↻ 同步剩余额度"
-        : "未开启同步端口，可在控制面板一键配置",
+      caption: cdpOnlineNoCache ? t("hud.capCdpReady") : t("hud.capCdpMissing"),
     };
   }
 
@@ -1158,15 +1168,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: codexQ.fiveHour ?? null,
         v2: codexQ.weekly ?? null,
         hasSecond: codexQ.weekly !== null,
-        label1: codexQ.model1Label || "5 小时",
-        label2: codexQ.model2Label || "1 周",
+        label1: localizeWindowLabel(codexQ.model1Label, "hud.window5h"),
+        label2: localizeWindowLabel(codexQ.model2Label, "hud.window1w"),
         short1: "5H",
         short2: "1W",
-        tag: "已同步",
+        tag: t("hud.tagSynced"),
         todayTok,
         weekTok,
         todaySteps,
-        caption: "已读取 Codex 本地剩余额度",
+        caption: t("hud.capCodexSynced"),
       };
     }
 
@@ -1178,15 +1188,15 @@ import { spine } from "/vendor/spine-player.js";
         v1: budgetPct,
         v2: null,
         hasSecond: false,
-        label1: `日预算 ${fmtCompactTok(budget)}`,
+        label1: t("hud.budgetLabel", { budget: fmtCompactTok(budget) }),
         label2: "",
         short1: "CDX",
         short2: "",
-        tag: "日预算",
+        tag: t("hud.tagBudget"),
         todayTok,
         weekTok,
         todaySteps,
-        caption: `今日已用 ${fmtCompactTok(todayTok)}`,
+        caption: t("hud.capBudgetUsed", { used: fmtCompactTok(todayTok) }),
       };
     }
 
@@ -1199,11 +1209,11 @@ import { spine } from "/vendor/spine-player.js";
       label2: "",
       short1: "CDX",
       short2: "",
-      tag: "本地统计",
+      tag: t("hud.tagLocalStats"),
       todayTok,
       weekTok,
       todaySteps,
-      caption: "检测到限额或设置日预算后将显示进度条",
+      caption: t("hud.capCodexLocal"),
     };
   }
 
@@ -1243,19 +1253,19 @@ import { spine } from "/vendor/spine-player.js";
     if (snapshot.state === "thinking") {
       dot.hidden = false;
       dot.dataset.kind = "thinking";
-      dot.textContent = "演算中…";
+      dot.textContent = t("hud.statusThinking");
     } else if (snapshot.state === "warning") {
       dot.hidden = false;
       dot.dataset.kind = "warning";
-      dot.textContent = "额度偏低";
+      dot.textContent = t("hud.statusLowQuota");
     } else if (snapshot.state === "error") {
       dot.hidden = false;
       dot.dataset.kind = "error";
-      dot.textContent = "步骤异常";
+      dot.textContent = t("hud.statusError");
     } else if (runningList.length >= 2) {
       dot.hidden = false;
       dot.dataset.kind = "thinking";
-      dot.textContent = `${runningList.length} 端并行`;
+      dot.textContent = t("hud.statusParallel", { count: runningList.length });
     } else {
       dot.hidden = true;
     }
@@ -1272,7 +1282,9 @@ import { spine } from "/vendor/spine-player.js";
       $("compactTextOnly").hidden = false;
       const dshBucket = getActiveLedgerBucket("deepseek");
       $("compactTextBadge").textContent = "DSH";
-      $("compactTextVal").textContent = `今日 ${fmtCompactTok(dshBucket.todayTokens?.total ?? 0)}`;
+      $("compactTextVal").textContent = t("hud.todayShort", {
+        today: fmtCompactTok(dshBucket.todayTokens?.total ?? 0),
+      });
     } else {
       const qInfo = activeH === "codex" ? getCodexQuotaInfo() : getAgyQuotaInfo();
       if (qInfo.mode === "percent") {
@@ -1290,7 +1302,9 @@ import { spine } from "/vendor/spine-player.js";
         $("compactQuotaWrap").hidden = true;
         $("compactTextOnly").hidden = false;
         $("compactTextBadge").textContent = activeH === "codex" ? "Codex" : "AGY";
-        $("compactTextVal").textContent = `今日 ${fmtCompactTok(qInfo.todayTok)}`;
+        $("compactTextVal").textContent = t("hud.todayShort", {
+          today: fmtCompactTok(qInfo.todayTok),
+        });
       }
     }
 
@@ -1327,7 +1341,7 @@ import { spine } from "/vendor/spine-player.js";
         if (info.mode === "percent") {
           $(`${prefix}Bars`).hidden = false;
           $(`${prefix}Summary`).hidden = true;
-          $(`${prefix}L1`).textContent = fmtShortModel(info.short1, "余量");
+          $(`${prefix}L1`).textContent = fmtShortModel(info.short1, t("hud.shortRemain"));
           setProgressVisual(`${prefix}T1`, `${prefix}F1`, `${prefix}P1`, info.v1);
           $(`${prefix}Row2`).hidden = !info.hasSecond;
           if (info.hasSecond) {
@@ -1337,13 +1351,18 @@ import { spine } from "/vendor/spine-player.js";
         } else {
           $(`${prefix}Bars`).hidden = true;
           $(`${prefix}Summary`).hidden = false;
-          $(`${prefix}SumLeft`).textContent = `今日 ${fmtCompactTok(info.todayTok)} · ${info.todaySteps}步`;
-          $(`${prefix}SumRight`).textContent = `本周 ${fmtCompactTok(info.weekTok)}`;
+          $(`${prefix}SumLeft`).textContent = t("hud.todayStepsShort", {
+            today: fmtCompactTok(info.todayTok),
+            steps: info.todaySteps,
+          });
+          $(`${prefix}SumRight`).textContent = t("hud.weekShort", {
+            week: fmtCompactTok(info.weekTok),
+          });
         }
       };
 
       if (selectedHarness === "all") {
-        $("hudTitle").textContent = "额度总览";
+        $("hudTitle").textContent = t("hud.titleQuotaOverview");
         $("quotaOverview").hidden = false;
         $("quotaSingle").hidden = true;
         $("quotaNoPlan").hidden = true;
@@ -1351,18 +1370,22 @@ import { spine } from "/vendor/spine-player.js";
         renderOverviewGroup("ovAgy", agy);
         renderOverviewGroup("ovCodex", codex);
 
-        $("quotaCaption").textContent = "开启同步或设置日预算后显示进度条";
+        $("quotaCaption").textContent = t("hud.capOverviewHint");
       } else if (selectedHarness === "deepseek") {
         const dshBucket = getActiveLedgerBucket("deepseek");
-        $("hudTitle").textContent = "用量计费";
+        $("hudTitle").textContent = t("hud.titleDshBilling");
         $("quotaOverview").hidden = true;
         $("quotaSingle").hidden = true;
         $("quotaNoPlan").hidden = false;
-        $("quotaDshLive").textContent = `今日 ${fmtCompactTok(dshBucket.todayTokens?.total ?? 0)} · ${dshBucket.todaySteps || 0} 步`;
+        $("quotaDshLive").textContent = t("hud.dshLive", {
+          today: fmtCompactTok(dshBucket.todayTokens?.total ?? 0),
+          steps: dshBucket.todaySteps || 0,
+        });
         $("quotaCaption").textContent = "";
       } else {
         const q = selectedHarness === "codex" ? codex : agy;
-        $("hudTitle").textContent = q.mode === "percent" ? "剩余额度" : "实时概况";
+        $("hudTitle").textContent =
+          q.mode === "percent" ? t("hud.titleQuota") : t("hud.titleLiveSummary");
         $("quotaOverview").hidden = true;
         $("quotaSingle").hidden = false;
         $("quotaNoPlan").hidden = true;
@@ -1381,30 +1404,33 @@ import { spine } from "/vendor/spine-player.js";
           $("quotaSingleBars").hidden = true;
           $("quotaSingleSummary").hidden = false;
           $("quotaSingleBig").textContent = `${fmtCompactTok(q.todayTok)} tok`;
-          $("quotaSingleSub").textContent = `今日 ${q.todaySteps} 步 · 本周 ${fmtCompactTok(q.weekTok)} tok`;
+          $("quotaSingleSub").textContent = t("hud.singleSub", {
+            steps: q.todaySteps,
+            week: fmtCompactTok(q.weekTok),
+          });
         }
         $("quotaCaption").textContent = q.caption;
       }
     } else if (selectedPage === "usage") {
       const bucket = getActiveLedgerBucket(selectedHarness);
-      const tag = HARNESS_LABELS[selectedHarness] || "三端总览";
+      const tag = getHarnessLabel(selectedHarness);
       const periodMeta = {
         today: {
-          title: `今日用量 · ${tag}`,
+          title: t("hud.usageToday", { tag }),
           tokens: bucket.todayTokens,
           steps: bucket.todaySteps,
           cost: bucket.todayCost,
           hit: bucket.todayCacheHitRate,
         },
         week: {
-          title: `本周用量 · ${tag}`,
+          title: t("hud.usageWeek", { tag }),
           tokens: bucket.weekTokens,
           steps: bucket.weekSteps,
           cost: bucket.weekCost,
           hit: bucket.weekCacheHitRate,
         },
         month: {
-          title: `本月用量 · ${tag}`,
+          title: t("hud.usageMonth", { tag }),
           tokens: bucket.monthTokens,
           steps: bucket.monthSteps,
           cost: bucket.monthCost,
@@ -1412,28 +1438,39 @@ import { spine } from "/vendor/spine-player.js";
         },
       }[usagePeriod];
 
-      $("hudTitle").textContent = "用量统计";
+      $("hudTitle").textContent = t("hud.titleUsage");
       $("pageUsage").hidden = false;
       $("usagePeriodLabel").textContent = periodMeta.title;
-      $("usageSteps").textContent = `${periodMeta.steps || 0} 步`;
+      $("usageSteps").textContent = t("hud.stepsCount", { steps: periodMeta.steps || 0 });
       $("usageTotal").textContent = `${fmtNum(periodMeta.tokens?.total)} tok`;
-      $("usageDetail").textContent = `预估 ${fmtCost(periodMeta.cost)} · 缓存命中 ${fmtHit(periodMeta.hit)}`;
-      $("usageBreakdown").textContent = `输入 ${fmtNum(periodMeta.tokens?.prompt)} · 缓存 ${fmtNum(periodMeta.tokens?.cache)} · 输出 ${fmtNum(periodMeta.tokens?.output)} · 点击切周期`;
+      $("usageDetail").textContent = t("hud.usageDetail", {
+        cost: fmtCost(periodMeta.cost),
+        hit: fmtHit(periodMeta.hit),
+      });
+      $("usageBreakdown").textContent = t("hud.usageBreakdown", {
+        prompt: fmtNum(periodMeta.tokens?.prompt),
+        cache: fmtNum(periodMeta.tokens?.cache),
+        output: fmtNum(periodMeta.tokens?.output),
+      });
     } else {
       const bucket = getActiveLedgerBucket(selectedHarness);
       const r = bucket.latest;
-      $("hudTitle").textContent = "运行状态";
+      $("hudTitle").textContent = t("hud.titleRuntime");
       $("pageLatest").hidden = false;
       $("rtAgy").classList.toggle("online", runningList.includes("antigravity"));
       $("rtCodex").classList.toggle("online", runningList.includes("codex"));
       $("rtDsh").classList.toggle("online", runningList.includes("deepseek"));
       $("latestTotal").textContent = r ? `${fmtNum(r.tokens?.total)} tok` : "—";
       $("latestDetail").textContent = r
-        ? `${HARNESS_LABELS[r.harness] || r.harness} · 输入 ${fmtNum(r.tokens?.input)} · 输出 ${fmtNum(r.tokens?.output)}`
-        : "暂无新的模型调用记录";
+        ? t("hud.latestDetail", {
+            harness: getHarnessLabel(r.harness),
+            input: fmtNum(r.tokens?.input),
+            output: fmtNum(r.tokens?.output),
+          })
+        : t("hud.latestEmpty");
       $("latestMeta").textContent = r
-        ? `更新时间 ${new Date(r.timestamp).toLocaleTimeString()}`
-        : "仅统计本地用量数据，不读取对话内容";
+        ? t("hud.latestTime", { time: new Date(r.timestamp).toLocaleTimeString() })
+        : t("hud.latestPrivacy");
     }
     schedulePopoverAvoidance();
   }
@@ -1509,11 +1546,17 @@ import { spine } from "/vendor/spine-player.js";
   });
   $("btnRefresh").addEventListener("click", async (e) => {
     e.stopPropagation();
-    showToast("正在刷新", "同步中…", "正在更新本地用量与剩余额度", "", 0);
+    showToast(
+      t("hud.toastRefreshingTitle"),
+      t("hud.toastRefreshingMain"),
+      t("hud.toastRefreshingDetail"),
+      "",
+      0
+    );
     const [, qRes] = await Promise.all([api.refreshLogs(), api.refreshQuota()]);
     showToast(
-      qRes?.ok ? "刷新完成" : "刷新提示",
-      qRes?.ok ? "已同步" : "未获取",
+      qRes?.ok ? t("hud.toastDoneTitle") : t("hud.toastHintTitle"),
+      qRes?.ok ? t("hud.toastSyncedMain") : t("hud.toastUnavailableMain"),
       qRes?.message || "",
       "",
       3200
@@ -1658,6 +1701,18 @@ import { spine } from "/vendor/spine-player.js";
   });
 
   // ==================== 主进程推送订阅 ====================
+  let lastAppliedUiLang = null;
+
+  function syncUiLanguage(langCode) {
+    if (!i18n) return;
+    const nextLang = i18n.setLang(langCode || "zh");
+    if (nextLang !== lastAppliedUiLang) {
+      lastAppliedUiLang = nextLang;
+      document.title = t("app.widgetTitle");
+      i18n.applyDom(document);
+    }
+  }
+
   function applySnapshot(next) {
     if (!next) return;
     const prevCharId = activeCharacterId;
@@ -1665,6 +1720,7 @@ import { spine } from "/vendor/spine-player.js";
     const prevPersistent = snapshot?.persistentState;
     const prevDialogueLang = snapshot?.dialogueLang;
     const prevIdleChatter = snapshot?.config?.idleChatterEnabled;
+    syncUiLanguage(next.uiLang || next.systemUiLang || "zh");
 
     if (snapshot && (!next.config.voiceEnabled || next.config.voiceVolume === 0)) {
       VoiceAudio.stop();
@@ -1768,11 +1824,14 @@ import { spine } from "/vendor/spine-player.js";
       interruptHud: false,
     });
     if (!bubbleClosed && snapshot.config.bubbleEnabled) {
-      const hName = HARNESS_LABELS[step.harness] || "本机";
+      const hName = getHarnessLabel(step.harness);
       showToast(
-        `${hName} 完成`,
+        t("hud.toastStepDone", { harness: hName }),
         `${fmtNum(step.tokens?.total)} tok`,
-        `输入 ${fmtNum(step.tokens?.input)} · 输出 ${fmtNum(step.tokens?.output)}`,
+        t("hud.toastStepTokens", {
+          input: fmtNum(step.tokens?.input),
+          output: fmtNum(step.tokens?.output),
+        }),
         "",
         snapshot.config.bubbleAutoHideMs || 4500
       );
@@ -1789,9 +1848,9 @@ import { spine } from "/vendor/spine-player.js";
   api.onUpdateReady((info) => {
     if (!info?.version) return;
     showToast(
-      "发现新版本",
-      `v${info.version} 已就绪`,
-      info.notes || "点击此处重启并完成更新",
+      t("hud.toastUpdateTitle"),
+      t("hud.toastUpdateMain", { version: info.version }),
+      info.notes || t("hud.toastUpdateDetail"),
       "",
       12000,
       () => api.sendCommand("relaunch-update")

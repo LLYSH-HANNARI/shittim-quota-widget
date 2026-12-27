@@ -548,3 +548,34 @@ fn host_bounds_clamping_hit_rects_and_process_whitelist() {
     assert!(point_in_any_logical_rect(100.0, 400.0, &rects));
     assert!(!point_in_any_logical_rect(10.0, 10.0, &rects));
 }
+
+#[test]
+fn test_ui_lang_and_backend_i18n() {
+    use crate::runtime::config::{normalize_config_value, resolve_effective_ui_lang};
+    use crate::runtime::i18n::{self, UiLang};
+
+    let cfg = normalize_config_value(&serde_json::json!({
+        "uiLang": "auto",
+        "dialogueLang": "jp"
+    }));
+    assert_eq!(cfg.ui_lang, "auto");
+    assert_eq!(cfg.dialogue_lang, "jp");
+    assert_eq!(resolve_effective_ui_lang(&cfg, Some("zh-CN")), "zh");
+    assert_eq!(resolve_effective_ui_lang(&cfg, Some("ja-JP")), "jp");
+    assert_eq!(resolve_effective_ui_lang(&cfg, Some("en-US")), "en");
+
+    let forced_en = normalize_config_value(&serde_json::json!({ "uiLang": "en" }));
+    assert_eq!(resolve_effective_ui_lang(&forced_en, Some("zh-CN")), "en");
+
+    for (code, expected) in [("zh", "zh"), ("ja-JP", "jp"), ("en-US", "en")] {
+        let lang = UiLang::from_code(code);
+        assert_eq!(lang.as_code(), expected);
+        assert!(!i18n::settings_window_title(lang).is_empty());
+        assert!(i18n::app_title_with_version(lang, "2.2.0").contains("2.2.0"));
+        assert!(i18n::cdp_shortcuts_patched(lang, 2, 9222).contains("9222"));
+        assert!(i18n::quota_refresh_cdp_synced(lang, "80%", "90%").contains("80%"));
+    }
+    assert!(i18n::expressions_readme_multilingual().contains("[English]"));
+    assert!(i18n::expressions_readme_multilingual().contains("[日本語]"));
+    assert!(i18n::expressions_readme_multilingual().contains("[中文]"));
+}

@@ -17,20 +17,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
-      - name: Install Node dependencies
-        run: npm ci
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
       - name: Stage slimmed Tauri assets
         run: npm run stage:tauri
-      - name: Run JS unit tests
-        run: npm run test:js
+      - name: Run asset and i18n checks
+        run: npm run test:assets
       - name: Run Rust unit tests
-        run: npm run test:rust
+        run: npm run test:tauri
       - name: Build Tauri NSIS installer & Portable package
         run: npm run build:tauri:nsis
       - uses: actions/upload-artifact@v4

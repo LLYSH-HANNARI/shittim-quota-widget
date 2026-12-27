@@ -1,8 +1,9 @@
-//! 系统托盘、Windows 原生右键菜单、独立控制面板子窗与全局快捷键
+//! 系统托盘、Windows 原生右键菜单、独立控制面板子窗与全局快捷键（支持中/日/英三语热切）
 
 use crate::app_state::AppCore;
 use crate::runtime::config::resolve_system_dialogue_lang;
 use crate::runtime::expression_pack::ensure_expressions_scaffold;
+use crate::runtime::i18n::{self, pick, UiLang};
 use crate::runtime::paths::{open_folder_in_explorer, APP_VERSION};
 use crate::runtime::updater::{apply_staged_update_and_relaunch, check_and_stage_update};
 use crate::runtime::watcher::clear_app_lock;
@@ -12,8 +13,94 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-pub fn open_settings_window(app: &AppHandle, core: &AppCore) {
+fn build_tray_menu(app: &AppHandle, lang: UiLang) -> tauri::Result<Menu<tauri::Wry>> {
+    let title = MenuItem::with_id(
+        app,
+        "tray_title",
+        i18n::app_title_with_version(lang, APP_VERSION),
+        false,
+        None::<&str>,
+    )?;
+    let sep1 = PredefinedMenuItem::separator(app)?;
+    let open_panel = MenuItem::with_id(
+        app,
+        "tray_settings",
+        pick(lang, "打开控制面板", "設定パネルを開く", "Open Settings"),
+        true,
+        None::<&str>,
+    )?;
+    let recall = MenuItem::with_id(
+        app,
+        "tray_recall",
+        pick(lang, "显示挂件", "ウィジェットを表示", "Show Widget"),
+        true,
+        None::<&str>,
+    )?;
+    let refresh = MenuItem::with_id(
+        app,
+        "tray_refresh",
+        pick(lang, "立即刷新额度与用量", "クォータと使用量を更新", "Refresh Quotas & Usage"),
+        true,
+        None::<&str>,
+    )?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let check_upd = MenuItem::with_id(
+        app,
+        "tray_update",
+        pick(lang, "检查更新", "アップデートを確認", "Check for Updates"),
+        true,
+        None::<&str>,
+    )?;
+    let open_expr = MenuItem::with_id(
+        app,
+        "tray_open_expr",
+        pick(lang, "打开表情素材目录", "表情フォルダを開く", "Open Expressions Folder"),
+        true,
+        None::<&str>,
+    )?;
+    let sep3 = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(
+        app,
+        "tray_quit",
+        pick(lang, "退出", "終了", "Quit"),
+        true,
+        None::<&str>,
+    )?;
+
+    Menu::with_items(
+        app,
+        &[
+            &title,
+            &sep1,
+            &open_panel,
+            &recall,
+            &refresh,
+            &sep2,
+            &check_upd,
+            &open_expr,
+            &sep3,
+            &quit,
+        ],
+    )
+}
+
+pub fn refresh_system_tray(app: &AppHandle, core: &AppCore) {
+    let lang = core.current_ui_lang();
+    if let Some(tray) = app.tray_by_id("shittim-tray") {
+        if let Ok(menu) = build_tray_menu(app, lang) {
+            let _ = tray.set_menu(Some(menu));
+        }
+        let _ = tray.set_tooltip(Some(i18n::app_title_with_version(lang, APP_VERSION)));
+    }
     if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.set_title(i18n::settings_window_title(lang));
+    }
+}
+
+pub fn open_settings_window(app: &AppHandle, core: &AppCore) {
+    let lang = core.current_ui_lang();
+    if let Some(win) = app.get_webview_window("settings") {
+        let _ = win.set_title(i18n::settings_window_title(lang));
         let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
@@ -33,7 +120,7 @@ pub fn open_settings_window(app: &AppHandle, core: &AppCore) {
     };
 
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::External(url))
-        .title("SHITTIM QUOTA WIDGET // 控制面板")
+        .title(i18n::settings_window_title(lang))
         .inner_size(460.0, 760.0)
         .min_inner_size(380.0, 540.0)
         .resizable(true)
@@ -43,61 +130,13 @@ pub fn open_settings_window(app: &AppHandle, core: &AppCore) {
 }
 
 pub fn setup_system_tray(app: &AppHandle, core: AppCore) -> tauri::Result<()> {
-    let title = MenuItem::with_id(
-        app,
-        "tray_title",
-        format!("什亭额度挂件 v{APP_VERSION}"),
-        false,
-        None::<&str>,
-    )?;
-    let sep1 = PredefinedMenuItem::separator(app)?;
-    let open_panel = MenuItem::with_id(app, "tray_settings", "打开控制面板", true, None::<&str>)?;
-    let recall = MenuItem::with_id(app, "tray_recall", "显示挂件", true, None::<&str>)?;
-    let refresh = MenuItem::with_id(
-        app,
-        "tray_refresh",
-        "立即刷新额度与用量",
-        true,
-        None::<&str>,
-    )?;
-    let sep2 = PredefinedMenuItem::separator(app)?;
-    let check_upd = MenuItem::with_id(
-        app,
-        "tray_update",
-        "检查更新",
-        true,
-        None::<&str>,
-    )?;
-    let open_expr = MenuItem::with_id(
-        app,
-        "tray_open_expr",
-        "打开表情素材目录",
-        true,
-        None::<&str>,
-    )?;
-    let sep3 = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "tray_quit", "退出", true, None::<&str>)?;
-
-    let menu = Menu::with_items(
-        app,
-        &[
-            &title,
-            &sep1,
-            &open_panel,
-            &recall,
-            &refresh,
-            &sep2,
-            &check_upd,
-            &open_expr,
-            &sep3,
-            &quit,
-        ],
-    )?;
+    let lang = core.current_ui_lang();
+    let menu = build_tray_menu(app, lang)?;
 
     let icon_path = core.resources.assets_dir.join("logo.png");
     let mut builder = TrayIconBuilder::with_id("shittim-tray")
         .menu(&menu)
-        .tooltip(format!("什亭额度挂件 v{APP_VERSION}"))
+        .tooltip(i18n::app_title_with_version(lang, APP_VERSION))
         .show_menu_on_left_click(false);
 
     if let Ok(img) = Image::from_path(&icon_path) {
@@ -135,52 +174,138 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
         return;
     };
     let cfg = core.inner.lock().unwrap().config.clone();
-    let sys_lang_label = match resolve_system_dialogue_lang(None) {
-        "zh" => "中文",
-        "jp" => "日本語",
-        _ => "English",
-    };
+    let lang = core.current_ui_lang();
+    let sys_code = resolve_system_dialogue_lang(None);
+    let follow_sys_text = i18n::menu_follow_system(lang, sys_code);
 
     let build_res: tauri::Result<Menu<tauri::Wry>> = (|| {
-        let header = MenuItem::with_id(app, "ctx_hdr", "什亭额度挂件", false, None::<&str>)?;
+        let header = MenuItem::with_id(
+            app,
+            "ctx_hdr",
+            pick(lang, "什亭额度挂件", "シッテム クォータウィジェット", "Shittim Quota Widget"),
+            false,
+            None::<&str>,
+        )?;
         let sep1 = PredefinedMenuItem::separator(app)?;
-        let open_panel = MenuItem::with_id(app, "ctx_settings", "打开控制面板", true, None::<&str>)?;
+        let open_panel = MenuItem::with_id(
+            app,
+            "ctx_settings",
+            pick(lang, "打开控制面板", "設定パネルを開く", "Open Settings"),
+            true,
+            None::<&str>,
+        )?;
 
         // 角色与主题子菜单
         let char_sub = Submenu::with_items(
             app,
-            "角色与主题",
+            pick(lang, "角色与主题", "キャラクターとテーマ", "Character & Theme"),
             true,
             &[
-                &CheckMenuItem::with_id(app, "char_auto", "跟随日夜自动切换", true, cfg.character_mode == "auto", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "char_arona", "始终显示阿罗娜", true, cfg.character_mode == "arona", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "char_plana", "始终显示普拉娜", true, cfg.character_mode == "plana", None::<&str>)?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "char_auto",
+                    pick(lang, "跟随日夜自动切换", "昼夜テーマで自動切替", "Auto by Day / Night"),
+                    true,
+                    cfg.character_mode == "auto",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "char_arona",
+                    pick(lang, "始终显示阿罗娜", "常にアロナを表示", "Always Arona"),
+                    true,
+                    cfg.character_mode == "arona",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "char_plana",
+                    pick(lang, "始终显示普拉娜", "常にプラナを表示", "Always Plana"),
+                    true,
+                    cfg.character_mode == "plana",
+                    None::<&str>,
+                )?,
                 &PredefinedMenuItem::separator(app)?,
-                &CheckMenuItem::with_id(app, "theme_active", "主题跟随当前窗口", true, cfg.theme_source_mode == "active_harness", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_agy", "主题跟随 Antigravity", true, cfg.theme_source_mode == "antigravity", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_codex", "主题跟随 Codex", true, cfg.theme_source_mode == "codex", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_dsh", "主题跟随 DeepSeek", true, cfg.theme_source_mode == "deepseek", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "theme_sys", "主题跟随系统", true, cfg.theme_source_mode == "system", None::<&str>)?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "theme_active",
+                    pick(lang, "主题跟随当前窗口", "テーマ：アクティブウィンドウ", "Theme: Active Window"),
+                    true,
+                    cfg.theme_source_mode == "active_harness",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "theme_agy",
+                    pick(lang, "主题跟随 Antigravity", "テーマ：Antigravity", "Theme: Antigravity"),
+                    true,
+                    cfg.theme_source_mode == "antigravity",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "theme_codex",
+                    pick(lang, "主题跟随 Codex", "テーマ：Codex", "Theme: Codex"),
+                    true,
+                    cfg.theme_source_mode == "codex",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "theme_dsh",
+                    pick(lang, "主题跟随 DeepSeek", "テーマ：DeepSeek", "Theme: DeepSeek"),
+                    true,
+                    cfg.theme_source_mode == "deepseek",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "theme_sys",
+                    pick(lang, "主题跟随系统", "テーマ：システム", "Theme: System"),
+                    true,
+                    cfg.theme_source_mode == "system",
+                    None::<&str>,
+                )?,
             ],
         )?;
 
         // 渲染模式子菜单
         let render_sub = Submenu::with_items(
             app,
-            "渲染方式",
+            pick(lang, "渲染方式", "表示モード", "Render Mode"),
             true,
             &[
-                &CheckMenuItem::with_id(app, "render_spine", "Spine 动态骨骼", true, cfg.render_mode == "spine", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "render_2d", "2D 静态差分", true, cfg.render_mode == "sprite2d", None::<&str>)?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "render_spine",
+                    pick(lang, "Spine 动态骨骼", "Spine アニメーション", "Spine Animation"),
+                    true,
+                    cfg.render_mode == "spine",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "render_2d",
+                    pick(lang, "2D 静态差分", "2D 立ち絵差分", "2D Static Sprites"),
+                    true,
+                    cfg.render_mode == "sprite2d",
+                    None::<&str>,
+                )?,
                 &PredefinedMenuItem::separator(app)?,
-                &MenuItem::with_id(app, "ctx_open_expr", "打开表情素材目录", true, None::<&str>)?,
+                &MenuItem::with_id(
+                    app,
+                    "ctx_open_expr",
+                    pick(lang, "打开表情素材目录", "表情フォルダを開く", "Open Expressions Folder"),
+                    true,
+                    None::<&str>,
+                )?,
             ],
         )?;
 
         let host_follow = CheckMenuItem::with_id(
             app,
             "toggle_display_mode",
-            "跟随应用窗口",
+            pick(lang, "跟随应用窗口", "アプリウィンドウに追従", "Follow App Window"),
             true,
             cfg.display_mode == "host",
             None::<&str>,
@@ -188,56 +313,133 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
         let compact_bar = CheckMenuItem::with_id(
             app,
             "toggle_compact",
-            "底部额度条",
+            pick(lang, "底部额度条", "下部クォータバー", "Compact Quota Bar"),
             true,
             cfg.compact_bar_visible,
             None::<&str>,
         )?;
 
+        // 界面语言子菜单
+        let ui_lang_sub = Submenu::with_items(
+            app,
+            pick(lang, "界面语言", "表示言語", "Interface Language"),
+            true,
+            &[
+                &CheckMenuItem::with_id(app, "ui_auto", &follow_sys_text, true, cfg.ui_lang == "auto", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "ui_zh", "中文", true, cfg.ui_lang == "zh", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "ui_jp", "日本語", true, cfg.ui_lang == "jp", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "ui_en", "English", true, cfg.ui_lang == "en", None::<&str>)?,
+            ],
+        )?;
+
         // 台词语言子菜单
         let dlg_sub = Submenu::with_items(
             app,
-            "台词语言",
+            pick(lang, "台词语言", "セリフ言語", "Dialogue Language"),
             true,
             &[
-                &CheckMenuItem::with_id(app, "dlg_auto", format!("跟随系统 · {sys_lang_label}"), true, cfg.dialogue_lang == "auto", None::<&str>)?,
+                &CheckMenuItem::with_id(app, "dlg_auto", &follow_sys_text, true, cfg.dialogue_lang == "auto", None::<&str>)?,
                 &CheckMenuItem::with_id(app, "dlg_zh", "中文", true, cfg.dialogue_lang == "zh", None::<&str>)?,
                 &CheckMenuItem::with_id(app, "dlg_jp", "日本語", true, cfg.dialogue_lang == "jp", None::<&str>)?,
                 &CheckMenuItem::with_id(app, "dlg_en", "English", true, cfg.dialogue_lang == "en", None::<&str>)?,
                 &PredefinedMenuItem::separator(app)?,
-                &CheckMenuItem::with_id(app, "toggle_idle_chat", "待机随机台词", true, cfg.idle_chatter_enabled, None::<&str>)?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "toggle_idle_chat",
+                    pick(lang, "待机随机台词", "待機ランダムセリフ", "Idle Chatter"),
+                    true,
+                    cfg.idle_chatter_enabled,
+                    None::<&str>,
+                )?,
             ],
         )?;
 
         // 语音子菜单
         let voice_sub = Submenu::with_items(
             app,
-            "角色语音",
+            pick(lang, "角色语音", "ボイス", "Character Voice"),
             true,
             &[
-                &CheckMenuItem::with_id(app, "toggle_voice", "开启语音", true, cfg.voice_enabled, None::<&str>)?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "toggle_voice",
+                    pick(lang, "开启语音", "ボイスを有効化", "Enable Voice"),
+                    true,
+                    cfg.voice_enabled,
+                    None::<&str>,
+                )?,
                 &PredefinedMenuItem::separator(app)?,
-                &CheckMenuItem::with_id(app, "voice_jp", "日语配音", true, cfg.voice_lang != "zh", None::<&str>)?,
-                &CheckMenuItem::with_id(app, "voice_zh", "中文配音", true, cfg.voice_lang == "zh", None::<&str>)?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "voice_jp",
+                    pick(lang, "日语配音", "日本語ボイス", "Japanese Voice"),
+                    true,
+                    cfg.voice_lang != "zh",
+                    None::<&str>,
+                )?,
+                &CheckMenuItem::with_id(
+                    app,
+                    "voice_zh",
+                    pick(lang, "中文配音", "中国語ボイス", "Chinese Voice"),
+                    true,
+                    cfg.voice_lang == "zh",
+                    None::<&str>,
+                )?,
             ],
         )?;
 
         let click_through = CheckMenuItem::with_id(
             app,
             "toggle_click_through",
-            format!("鼠标穿透 · {} 恢复", cfg.unblock_shortcut),
+            i18n::menu_click_through(lang, &cfg.unblock_shortcut),
             true,
             cfg.click_through,
             None::<&str>,
         )?;
         let sep2 = PredefinedMenuItem::separator(app)?;
-        let dock_l = MenuItem::with_id(app, "dock_left", "停靠左下角", true, None::<&str>)?;
-        let dock_r = MenuItem::with_id(app, "dock_right", "停靠右下角", true, None::<&str>)?;
-        let reset_pos = MenuItem::with_id(app, "reset_pos", "重置位置", true, None::<&str>)?;
-        let refresh = MenuItem::with_id(app, "ctx_refresh", "刷新额度与用量", true, None::<&str>)?;
+        let dock_l = MenuItem::with_id(
+            app,
+            "dock_left",
+            pick(lang, "停靠左下角", "左下に配置", "Dock Bottom-Left"),
+            true,
+            None::<&str>,
+        )?;
+        let dock_r = MenuItem::with_id(
+            app,
+            "dock_right",
+            pick(lang, "停靠右下角", "右下に配置", "Dock Bottom-Right"),
+            true,
+            None::<&str>,
+        )?;
+        let reset_pos = MenuItem::with_id(
+            app,
+            "reset_pos",
+            pick(lang, "重置位置", "位置をリセット", "Reset Position"),
+            true,
+            None::<&str>,
+        )?;
+        let refresh = MenuItem::with_id(
+            app,
+            "ctx_refresh",
+            pick(lang, "刷新额度与用量", "クォータと使用量を更新", "Refresh Quotas & Usage"),
+            true,
+            None::<&str>,
+        )?;
         let sep3 = PredefinedMenuItem::separator(app)?;
-        let hide = MenuItem::with_id(app, "ctx_hide", "隐藏挂件", true, None::<&str>)?;
-        let quit = MenuItem::with_id(app, "ctx_quit", "退出", true, None::<&str>)?;
+        let hide = MenuItem::with_id(
+            app,
+            "ctx_hide",
+            pick(lang, "隐藏挂件", "ウィジェットを隠す", "Hide Widget"),
+            true,
+            None::<&str>,
+        )?;
+        let quit = MenuItem::with_id(
+            app,
+            "ctx_quit",
+            pick(lang, "退出", "終了", "Quit"),
+            true,
+            None::<&str>,
+        )?;
 
         Menu::with_items(
             app,
@@ -249,6 +451,7 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
                 &render_sub,
                 &host_follow,
                 &compact_bar,
+                &ui_lang_sub,
                 &dlg_sub,
                 &voice_sub,
                 &click_through,
@@ -293,7 +496,8 @@ pub fn handle_menu_action(app: &AppHandle, core: &AppCore, id: &str) {
             let core_c = core.clone();
             let app_c = app.clone();
             std::thread::spawn(move || {
-                let res = check_and_stage_update(core_c.resources.is_portable, true);
+                let lang = core_c.current_ui_lang();
+                let res = check_and_stage_update(core_c.resources.is_portable, true, lang);
                 core_c.publish_snapshot(&app_c);
                 if matches!(res.status.as_str(), "updated" | "updated_shell") {
                     if let Some(win) = app_c.get_webview_window("widget") {
@@ -347,6 +551,18 @@ pub fn handle_menu_action(app: &AppHandle, core: &AppCore, id: &str) {
         "toggle_compact" => {
             let cur = core.inner.lock().unwrap().config.compact_bar_visible;
             let _ = core.apply_config_update(app, &serde_json::json!({ "compactBarVisible": !cur }), true);
+        }
+        "ui_auto" => {
+            let _ = core.apply_config_update(app, &serde_json::json!({ "uiLang": "auto" }), true);
+        }
+        "ui_zh" => {
+            let _ = core.apply_config_update(app, &serde_json::json!({ "uiLang": "zh" }), true);
+        }
+        "ui_jp" => {
+            let _ = core.apply_config_update(app, &serde_json::json!({ "uiLang": "jp" }), true);
+        }
+        "ui_en" => {
+            let _ = core.apply_config_update(app, &serde_json::json!({ "uiLang": "en" }), true);
         }
         "dlg_auto" => {
             let _ = core.apply_config_update(app, &serde_json::json!({ "dialogueLang": "auto" }), true);

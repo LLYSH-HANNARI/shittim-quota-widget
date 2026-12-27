@@ -9,8 +9,11 @@ use crate::runtime::cdp_quota::{
     create_antigravity_cdp_shortcut, is_exe_name_running, patch_existing_antigravity_shortcuts,
     read_shortcut_patch_status, restore_patched_antigravity_shortcuts,
 };
-use crate::runtime::config::{resolve_effective_dialogue_lang, resolve_system_dialogue_lang};
+use crate::runtime::config::{
+    resolve_effective_dialogue_lang, resolve_effective_ui_lang, resolve_system_dialogue_lang,
+};
 use crate::runtime::expression_pack::ensure_expressions_scaffold;
+use crate::runtime::i18n;
 use crate::runtime::paths::{open_folder_in_explorer, spawn_gui_app};
 use crate::runtime::updater::{
     apply_staged_update_and_relaunch, check_and_stage_update, read_update_state,
@@ -211,15 +214,18 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
         let payload = {
             let mut st = core.inner.lock().unwrap();
             let theme = core.compute_theme_locked(&mut st);
+            let ui_lang = resolve_effective_ui_lang(&st.config, None);
             let dialogue_lang = resolve_effective_dialogue_lang(&st.config, None);
-            let system_dialogue_lang = resolve_system_dialogue_lang(None);
+            let system_lang = resolve_system_dialogue_lang(None);
             serde_json::json!({
                 "ok": true,
                 "config": st.config,
                 "theme": theme,
                 "isNight": theme.is_night,
+                "uiLang": ui_lang,
+                "systemUiLang": system_lang,
                 "dialogueLang": dialogue_lang,
-                "systemDialogueLang": system_dialogue_lang,
+                "systemDialogueLang": system_lang,
                 "updateState": update_state,
                 "autostart": autostart,
                 "harnesses": st.probe,
@@ -261,7 +267,8 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     if method == Method::Post && pathname == "/api/cdp/create-shortcut" {
         core.invalidate_detected_agy_exe_cache();
         let port = core.inner.lock().unwrap().config.cdp_port;
-        match create_antigravity_cdp_shortcut(port) {
+        let lang = core.current_ui_lang();
+        match create_antigravity_cdp_shortcut(port, lang) {
             Ok((lnk, exe)) => respond_json(
                 req,
                 200,
@@ -269,7 +276,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                     "ok": true,
                     "shortcutPath": lnk.to_string_lossy(),
                     "targetExe": exe.to_string_lossy(),
-                    "message": format!("已在桌面生成「Antigravity (额度同步版)」快捷方式（端口 {port}），彻底退出当前 Antigravity 后双击该图标即可自动同步剩余额度"),
+                    "message": i18n::cdp_shortcut_created(lang, port),
                 }),
             ),
             Err(err) => respond_json(
@@ -287,14 +294,15 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     if method == Method::Post && pathname == "/api/cdp/patch-shortcuts" {
         core.invalidate_detected_agy_exe_cache();
         let port = core.inner.lock().unwrap().config.cdp_port;
-        match patch_existing_antigravity_shortcuts(port) {
+        let lang = core.current_ui_lang();
+        match patch_existing_antigravity_shortcuts(port, lang) {
             Ok(status) => respond_json(
                 req,
                 200,
                 serde_json::json!({
                     "ok": true,
                     "shortcutPatch": status,
-                    "message": format!("已修补 {} 个现有 Antigravity 快捷方式（端口 {port}，原参数已备份可随时还原）。彻底退出当前 Antigravity 后直接双击原图标即可生效！", status.patched_count),
+                    "message": i18n::cdp_shortcuts_patched(lang, status.patched_count, port),
                 }),
             ),
             Err(err) => respond_json(
@@ -310,7 +318,8 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/cdp/restore-shortcuts" {
-        match restore_patched_antigravity_shortcuts() {
+        let lang = core.current_ui_lang();
+        match restore_patched_antigravity_shortcuts(lang) {
             Ok(count) => respond_json(
                 req,
                 200,
@@ -318,7 +327,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                     "ok": true,
                     "restoredCount": count,
                     "shortcutPatch": read_shortcut_patch_status(),
-                    "message": format!("已将 {count} 个 Antigravity 快捷方式还原为原始启动参数"),
+                    "message": i18n::cdp_shortcuts_restored(lang, count),
                 }),
             ),
             Err(err) => respond_json(
@@ -334,6 +343,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/cdp/launch" {
+        let lang = core.current_ui_lang();
         let (port, cdp_online) = {
             let st = core.inner.lock().unwrap();
             (
@@ -348,7 +358,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                 serde_json::json!({
                     "ok": true,
                     "alreadyConnected": true,
-                    "message": format!("当前已连接本机 CDP 端口 {port}，直接点「立即刷新」即可同步额度"),
+                    "message": i18n::cdp_already_connected(lang, port),
                 }),
             );
             return;
@@ -359,7 +369,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                 200,
                 serde_json::json!({
                     "ok": false,
-                    "error": "未自动检测到 Antigravity.exe 安装路径，请先打开一次 Antigravity 桌面端后重试。",
+                    "error": i18n::cdp_exe_not_found(lang),
                 }),
             );
             return;
@@ -376,7 +386,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                 serde_json::json!({
                     "ok": false,
                     "needQuitFirst": true,
-                    "error": format!("检测到 {exe_name} 仍在后台运行（含系统托盘驻留）但未开启端口 {port}。请先从任务栏托盘右键彻底退出 {exe_name}，再点击本按钮启动。"),
+                    "error": i18n::cdp_need_quit_first(lang, exe_name, port),
                 }),
             );
             return;
@@ -398,7 +408,7 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                     200,
                     serde_json::json!({
                         "ok": true,
-                        "message": format!("已以额度同步模式拉起 {exe_name}（端口 {port}），待宿主窗口加载完成约 3–7 秒后将自动同步 5H/1W 进度条！"),
+                        "message": i18n::cdp_launched(lang, exe_name, port),
                     }),
                 );
             }
@@ -463,7 +473,8 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/update/check" {
-        let res = check_and_stage_update(core.resources.is_portable, true);
+        let lang = core.current_ui_lang();
+        let res = check_and_stage_update(core.resources.is_portable, true, lang);
         core.publish_snapshot(app);
         respond_json(
             req,

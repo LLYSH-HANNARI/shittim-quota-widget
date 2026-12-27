@@ -18,7 +18,7 @@ use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const REPO_URL: &str = "https://github.com/LLYSH-HANNARI/antigravity-shittim-quota-widget";
+pub const REPO_URL: &str = "https://github.com/LLYSH-HANNARI/shittim-quota-widget";
 pub const SHELL_VERSION: u32 = 3;
 const ONE_HOUR_MS: u64 = 60 * 60 * 1000;
 
@@ -331,7 +331,12 @@ fn copy_dir_overwrite(src: &Path, dst: &Path) -> Result<()> {
 }
 
 /// 检查更新并按当前运行形态（便携版 / NSIS 安装版）下载校验暂存
-pub fn check_and_stage_update(is_portable: bool, force: bool) -> UpdateCheckResult {
+pub fn check_and_stage_update(
+    is_portable: bool,
+    force: bool,
+    lang: crate::runtime::i18n::UiLang,
+) -> UpdateCheckResult {
+    use crate::runtime::i18n;
     let mut state = read_update_state();
     let now = now_millis();
 
@@ -395,7 +400,7 @@ pub fn check_and_stage_update(is_portable: bool, force: bool) -> UpdateCheckResu
             status: "error".to_string(),
             version: Some(manifest.version),
             notes: manifest.release_notes,
-            error: Some("无法解析本地更新缓存目录".to_string()),
+            error: Some(i18n::updater_err_cache_dir(lang).to_string()),
             state,
         };
     };
@@ -412,7 +417,7 @@ pub fn check_and_stage_update(is_portable: bool, force: bool) -> UpdateCheckResu
                 let actual = sha256_bytes(&bytes);
                 if !meta.sha256.trim().is_empty() && !actual.eq_ignore_ascii_case(meta.sha256.trim())
                 {
-                    bail!("便携更新包 SHA256 校验失败");
+                    bail!("{}", i18n::updater_err_sha256_portable(lang));
                 }
                 let staging_dir = app_root.join("staging-portable");
                 extract_zip_safe(&bytes, &staging_dir)?;
@@ -422,7 +427,7 @@ pub fn check_and_stage_update(is_portable: bool, force: bool) -> UpdateCheckResu
                     Some(staging_dir.to_string_lossy().to_string()),
                 ))
             } else {
-                bail!("Release 清单缺少当前平台便携包 ({platform})");
+                bail!("{}", i18n::updater_err_missing_portable(lang, platform));
             }
         } else if let Some(meta) = manifest.installers.get(platform) {
             let url = apply_mirror(
@@ -432,7 +437,7 @@ pub fn check_and_stage_update(is_portable: bool, force: bool) -> UpdateCheckResu
             let bytes = fetch_bytes(&agent, &url)?;
             let actual = sha256_bytes(&bytes);
             if !meta.sha256.trim().is_empty() && !actual.eq_ignore_ascii_case(meta.sha256.trim()) {
-                bail!("安装包 SHA256 校验失败");
+                bail!("{}", i18n::updater_err_sha256_installer(lang));
             }
             let staged_dir = app_root.join("installers");
             fs::create_dir_all(&staged_dir)?;
@@ -444,7 +449,7 @@ pub fn check_and_stage_update(is_portable: bool, force: bool) -> UpdateCheckResu
                 None,
             ))
         } else {
-            bail!("Release 清单缺少当前平台安装包 ({platform})");
+            bail!("{}", i18n::updater_err_missing_installer(lang, platform));
         }
     })();
 

@@ -4,7 +4,7 @@
 /**
  * Tauri v2 构建期资产暂存与瘦身脚本（保持仓库原始 assets/ 全量完整）
  *
- * 1. 从 src/runtime/dialogue.js 同步导出纯数据 src-tauri/gen-resources/dialogue-data.json；
+ * 1. 从 src/data/dialogue.js 同步导出纯数据 src-tauri/gen-resources/dialogue-data.json；
  * 2. 按 dialogue.js 实际引用白名单（135/1053）精准复制 .ogg 语音与 Spine 核心骨骼贴图；
  * 3. 同步前端唯一数据源 src/widget/*、src/vendor/spine-player.* 与 src/sidecar-panel.html；
  * 4. 调用 Rust asset-packer 将 57 张内置 PNG 表情压为高质量 WebP 并生成 Tauri 图标。
@@ -87,7 +87,7 @@ function stageAll({ skipWebp = false } = {}) {
   ensureDir(OUT_DIR);
 
   // 1. 导出台词纯 JSON 数据（紧凑序列化减小磁盘与启动解析开销）
-  const { CHARACTER_SPECS } = require(path.join(REPO_ROOT, "src", "runtime", "dialogue.js"));
+  const { CHARACTER_SPECS } = require(path.join(REPO_ROOT, "src", "data", "dialogue.js"));
   const dialogueJsonPath = path.join(OUT_DIR, "dialogue-data.json");
   const dialogueJson = JSON.stringify(CHARACTER_SPECS);
   if (!fs.existsSync(dialogueJsonPath) || fs.readFileSync(dialogueJsonPath, "utf8") !== dialogueJson) {
@@ -143,7 +143,7 @@ function stageAll({ skipWebp = false } = {}) {
   // 4. 同步前端唯一数据源（widget / spine-player / sidecar-panel.html）
   const widgetSrcDir = path.join(REPO_ROOT, "src", "widget");
   for (const ent of fs.readdirSync(widgetSrcDir, { withFileTypes: true })) {
-    if (!ent.isFile() || ent.name === "preload.js") continue;
+    if (!ent.isFile()) continue;
     copyIfChanged(
       path.join(widgetSrcDir, ent.name),
       path.join(OUT_DIR, "runtime", "widget", ent.name)

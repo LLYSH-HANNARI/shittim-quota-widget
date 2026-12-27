@@ -21,24 +21,6 @@ pub const EXPRESSION_STATES: &[&str] = &[
 
 const SUPPORTED_EXTS: &[&str] = &["png", "webp", "apng", "gif", "svg"];
 
-const GUIDE_TEXT: &str = "\
-什亭额度挂件 — 自定义表情差分包使用说明
-================================================
-
-内置已自带阿罗娜（35 张）与普拉娜（22 张）完整立绘差分，切换 2D 模式即可开箱使用。
-如需替换或自定义差分，将图片放入对应角色目录即可覆盖内置立绘（实时热重载）：
-
-1. 目录结构：
-   - arona/ 放阿罗娜的差分图片（透明背景 PNG / WebP / APNG / GIF）
-   - plana/ 放普拉娜的差分图片
-
-2. 零配置自动识别：
-   - 按状态命名：idle.png / thinking.png / warning.png / error.png / success.png / petting.png / pressed.png / multi_harness.png / theme_conflict.png
-   - 按编号命名：arona_spr_04.png、NP0035_spr_14.png 或 04.png（覆盖对应编号差分）
-
-3. 进阶 pack.json 映射（可选）与 spine-map.json（可选）。
-";
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CharacterExpressionPack {
@@ -74,7 +56,7 @@ pub fn ensure_expressions_scaffold(base_dir: &Path) {
     let _ = fs::create_dir_all(base_dir.join("plana"));
     let readme = base_dir.join("README.txt");
     if !readme.exists() {
-        let _ = fs::write(readme, GUIDE_TEXT);
+        let _ = fs::write(readme, crate::runtime::i18n::expressions_readme_multilingual());
     }
 }
 

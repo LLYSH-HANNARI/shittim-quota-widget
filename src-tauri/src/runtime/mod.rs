@@ -3,6 +3,7 @@ pub mod cdp_quota;
 pub mod config;
 pub mod dialogue;
 pub mod expression_pack;
+pub mod i18n;
 pub mod ledger;
 pub mod paths;
 pub mod quota_adapter;

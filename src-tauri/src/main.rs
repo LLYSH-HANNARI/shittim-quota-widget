@@ -374,7 +374,11 @@ fn spawn_data_and_quota_loop(app: AppHandle, core: AppCore) {
             // 启动 12 秒后静默检查一次更新（遵循节流间隔）
             if !did_startup_update_check && started_at.elapsed() >= Duration::from_secs(12) {
                 did_startup_update_check = true;
-                let res = check_and_stage_update(core.resources.is_portable, false);
+                let res = check_and_stage_update(
+                    core.resources.is_portable,
+                    false,
+                    core.current_ui_lang(),
+                );
                 if matches!(res.status.as_str(), "updated" | "updated_shell") {
                     core.publish_snapshot(&app);
                     if let Some(win) = app.get_webview_window("widget") {

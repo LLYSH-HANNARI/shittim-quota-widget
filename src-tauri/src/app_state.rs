@@ -5,13 +5,14 @@ use crate::runtime::adapters::{AdapterEvent, StepNotifyPayload};
 use crate::runtime::cdp_quota::detect_antigravity_executable;
 use crate::runtime::config::{
     merge_config, read_config_file, resolve_active_character, resolve_effective_dialogue_lang,
-    resolve_system_dialogue_lang, write_config_file, WidgetConfig,
+    resolve_effective_ui_lang, resolve_system_dialogue_lang, write_config_file, WidgetConfig,
 };
 use crate::runtime::dialogue::{DialogueCatalog, EasterEggPayload, MultiHarnessEasterEgg};
 use crate::runtime::expression_pack::{
     ensure_expressions_scaffold, load_all_expression_packs, resolve_expressions_base_dir,
     AllExpressionPacks,
 };
+use crate::runtime::i18n::UiLang;
 use crate::runtime::ledger::UsageLedger;
 use crate::runtime::paths::{
     antigravity_app_data_dir, codex_dir, dsh_dir, ResolvedResources, APP_VERSION,
@@ -561,6 +562,11 @@ impl AppCore {
             .set_persistent_state(if low { "warning" } else { "idle" });
     }
 
+    pub fn current_ui_lang(&self) -> UiLang {
+        let st = self.inner.lock().unwrap();
+        UiLang::from_code(resolve_effective_ui_lang(&st.config, None))
+    }
+
     pub fn build_snapshot(&self) -> Value {
         let mut st = self.inner.lock().unwrap();
         let theme = self.compute_theme_locked(&mut st);
@@ -579,8 +585,9 @@ impl AppCore {
         let current_state = st.sm.current_state();
         let persistent_state = st.sm.persistent_state().to_string();
         let update_state: UpdateState = read_update_state();
+        let ui_lang = resolve_effective_ui_lang(&st.config, None);
         let dialogue_lang = resolve_effective_dialogue_lang(&st.config, None);
-        let system_dialogue_lang = resolve_system_dialogue_lang(None);
+        let system_lang = resolve_system_dialogue_lang(None);
         let ledger_snap = st.ledger.get_snapshot_cached();
 
         serde_json::json!({
@@ -590,8 +597,10 @@ impl AppCore {
             "isPortable": self.resources.is_portable,
             "assetToken": self.asset_token,
             "config": st.config,
+            "uiLang": ui_lang,
+            "systemUiLang": system_lang,
             "dialogueLang": dialogue_lang,
-            "systemDialogueLang": system_dialogue_lang,
+            "systemDialogueLang": system_lang,
             "theme": theme,
             "state": current_state,
             "persistentState": persistent_state,
@@ -762,7 +771,8 @@ impl AppCore {
             let mut st = self.inner.lock().unwrap();
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
         }
-        let res = reader_adapter.trigger_manual_refresh(enabled, port);
+        let lang = self.current_ui_lang();
+        let res = reader_adapter.trigger_manual_refresh(enabled, port, lang);
         {
             let mut st = self.inner.lock().unwrap();
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
@@ -1076,6 +1086,7 @@ impl AppCore {
         let prev_cdp_port;
         let prev_pack_dir;
         let prev_display_mode;
+        let prev_ui_lang;
         let shortcuts_changed;
 
         {
@@ -1084,6 +1095,7 @@ impl AppCore {
             prev_cdp_port = st.config.cdp_port;
             prev_pack_dir = st.config.expression_pack_dir.clone();
             prev_display_mode = st.config.display_mode.clone();
+            prev_ui_lang = resolve_effective_ui_lang(&st.config, None);
             let prev_recall = st.config.recall_shortcut.clone();
             let prev_unblock = st.config.unblock_shortcut.clone();
 
@@ -1128,11 +1140,12 @@ impl AppCore {
             self.sync_quota_warning_locked(&mut st);
         }
 
-        let (pack_changed, cdp_changed) = {
+        let (pack_changed, cdp_changed, ui_lang_changed) = {
             let st = self.inner.lock().unwrap();
             (
                 st.config.expression_pack_dir != prev_pack_dir,
                 st.config.cdp_quota_enabled != prev_cdp_enabled || st.config.cdp_port != prev_cdp_port,
+                resolve_effective_ui_lang(&st.config, None) != prev_ui_lang,
             )
         };
 
@@ -1141,6 +1154,9 @@ impl AppCore {
         }
         if shortcuts_changed {
             crate::menus::register_global_shortcuts(app, self);
+        }
+        if ui_lang_changed {
+            crate::menus::refresh_system_tray(app, self);
         }
         self.sync_window_placement(app);
         let snap = self.build_snapshot();

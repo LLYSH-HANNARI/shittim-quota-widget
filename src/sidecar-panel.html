@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SHITTIM QUOTA WIDGET // 控制面板</title>
+  <title>Shittim Quota Widget // Settings</title>
   <script src="/preload.js"></script>
+  <script src="/widget/i18n.js"></script>
   <style>
     :root {
       --panel-bg: rgba(250, 253, 255, 0.96);
@@ -43,7 +44,7 @@
       min-height: 100%;
       background: var(--panel-bg);
       color: var(--text-primary);
-      font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      font-family: "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", system-ui, -apple-system, sans-serif;
       user-select: none;
     }
     .header {
@@ -182,127 +183,139 @@
   <div class="header">
     <div class="title-row">
       <img class="avatar-dot" id="headerAvatar" src="/assets/logo.png" alt="Arona" />
-      <div class="title">什亭额度挂件 <span id="verLabel" style="font-size:11px;opacity:.8;">v2.2.0</span><span class="dev-badge" id="devBadge">DEV</span></div>
+      <div class="title"><span data-i18n="app.name">什亭额度挂件</span> <span id="verLabel" style="font-size:11px;opacity:.8;">v2.2.0</span><span class="dev-badge" id="devBadge">DEV</span></div>
     </div>
-    <div class="subtitle">桌面透明挂件 · 监测 Antigravity / Codex / DeepSeek 用量</div>
+    <div class="subtitle" data-i18n="app.subtitle">桌面透明挂件 · 监测 Antigravity / Codex / DeepSeek 用量</div>
     <div class="harness-badges" id="harnessBadges">
       <span class="h-pill" id="pillAgy"><span class="dot"></span>Antigravity</span>
       <span class="h-pill" id="pillCodex"><span class="dot"></span>Codex</span>
       <span class="h-pill" id="pillDsh"><span class="dot"></span>DeepSeek</span>
-      <span class="h-pill" id="pillTheme" style="margin-left:auto;">主题：—</span>
+      <span class="h-pill" id="pillTheme" style="margin-left:auto;">—</span>
     </div>
   </div>
 
   <div class="body">
     <div class="section">
-      <div class="section-label">基础设置</div>
+      <div class="section-label" data-i18n="panel.secBasic">基础设置</div>
+      <div class="row row-col">
+        <div class="row-info">
+          <div class="row-title" data-i18n="panel.uiLangTitle">界面语言</div>
+          <div class="row-desc" id="uiLangDesc">当前跟随系统语言</div>
+        </div>
+        <div class="seg-group cols-4" id="uiLangGroup" style="margin-bottom:0;">
+          <button class="seg-btn" data-uilang="auto" data-i18n="lang.followSystem">跟随系统</button>
+          <button class="seg-btn" data-uilang="zh">中文</button>
+          <button class="seg-btn" data-uilang="jp">日本語</button>
+          <button class="seg-btn" data-uilang="en">English</button>
+        </div>
+      </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">显示挂件</div>
-          <div class="row-desc">快捷键 Ctrl+Alt+S 随时唤回</div>
+          <div class="row-title" data-i18n="panel.showWidgetTitle">显示挂件</div>
+          <div class="row-desc" id="showWidgetDesc">快捷键 Ctrl+Alt+S 随时唤回</div>
         </div>
         <button class="btn" id="btnEnabled">已启用</button>
       </div>
       <div class="seg-group" id="charModeGroup">
-        <button class="seg-btn" data-char="auto">跟随日夜</button>
-        <button class="seg-btn" data-char="arona">始终阿罗娜</button>
-        <button class="seg-btn" data-char="plana">始终普拉娜</button>
+        <button class="seg-btn" data-char="auto" data-i18n="panel.charAuto">跟随日夜</button>
+        <button class="seg-btn" data-char="arona" data-i18n="panel.charArona">始终阿罗娜</button>
+        <button class="seg-btn" data-char="plana" data-i18n="panel.charPlana">始终普拉娜</button>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">日夜主题来源</div>
-          <div class="row-desc" id="themeSourceDesc">默认跟随当前活动窗口的深浅色自动切换阿罗娜与普拉娜</div>
+          <div class="row-title" data-i18n="panel.themeSourceTitle">日夜主题来源</div>
+          <div class="row-desc" id="themeSourceDesc" data-i18n="panel.themeSourceDesc">默认跟随当前活动窗口的深浅色自动切换阿罗娜与普拉娜</div>
         </div>
         <div class="seg-group cols-5" id="themeSourceGroup" style="margin-bottom:0;">
-          <button class="seg-btn" data-ts="active_harness">当前窗口</button>
+          <button class="seg-btn" data-ts="active_harness" data-i18n="panel.tsActive">当前窗口</button>
           <button class="seg-btn" data-ts="antigravity">AGY</button>
           <button class="seg-btn" data-ts="codex">Codex</button>
           <button class="seg-btn" data-ts="deepseek">DSH</button>
-          <button class="seg-btn" data-ts="system">系统</button>
+          <button class="seg-btn" data-ts="system" data-i18n="panel.tsSystem">系统</button>
         </div>
       </div>
       <div class="seg-group cols-2" id="displayModeGroup">
-        <button class="seg-btn" data-display="host">跟随应用窗口</button>
-        <button class="seg-btn" data-display="desktop">桌面常驻</button>
+        <button class="seg-btn" data-display="host" data-i18n="panel.displayHost">跟随应用窗口</button>
+        <button class="seg-btn" data-display="desktop" data-i18n="panel.displayDesktop">桌面常驻</button>
       </div>
       <div class="slider-wrap">
         <div class="slider-head">
-          <span>角色尺寸</span>
+          <span data-i18n="panel.scaleLabel">角色尺寸</span>
           <span id="scaleVal">210 px</span>
         </div>
         <input type="range" id="scaleRange" min="140" max="360" step="5" />
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">快速定位</div>
-          <div class="row-desc">快速贴靠左下、右下角或恢复默认位置</div>
+          <div class="row-title" data-i18n="panel.quickPosTitle">快速定位</div>
+          <div class="row-desc" data-i18n="panel.quickPosDesc">快速贴靠左下、右下角或恢复默认位置</div>
         </div>
         <div class="inline-actions">
-          <button class="btn is-off" id="btnDockLeft">左下</button>
-          <button class="btn is-off" id="btnDockRight">右下</button>
-          <button class="btn is-off" id="btnResetPos">重置</button>
+          <button class="btn is-off" id="btnDockLeft" data-i18n="panel.dockLeft">左下</button>
+          <button class="btn is-off" id="btnDockRight" data-i18n="panel.dockRight">右下</button>
+          <button class="btn is-off" id="btnResetPos" data-i18n="panel.resetPos">重置</button>
         </div>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">界面与交互</div>
+      <div class="section-label" data-i18n="panel.secUi">界面与交互</div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">底部额度条</div>
-          <div class="row-desc">在角色下方显示精简额度条，点击展开详情面板</div>
+          <div class="row-title" data-i18n="panel.compactBarTitle">底部额度条</div>
+          <div class="row-desc" data-i18n="panel.compactBarDesc">在角色下方显示精简额度条，点击展开详情面板</div>
         </div>
         <button class="btn" id="btnCompactBar"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">待机随机台词</div>
-          <div class="row-desc">空闲时每隔 3–6 分钟自动弹出一条静音台词气泡</div>
+          <div class="row-title" data-i18n="panel.idleChatTitle">待机随机台词</div>
+          <div class="row-desc" data-i18n="panel.idleChatDesc">空闲时每隔 3–6 分钟自动弹出一条静音台词气泡</div>
         </div>
         <button class="btn" id="btnIdleChatter"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">眼神跟随光标</div>
-          <div class="row-desc">角色视线与头部随鼠标移动轻微转动</div>
+          <div class="row-title" data-i18n="panel.eyeTrackTitle">眼神跟随光标</div>
+          <div class="row-desc" data-i18n="panel.eyeTrackDesc">角色视线与头部随鼠标移动轻微转动</div>
         </div>
         <button class="btn" id="btnEyeTrack"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">任务完成提醒</div>
-          <div class="row-desc">模型单步完成后触发角色表情和简短提示</div>
+          <div class="row-title" data-i18n="panel.turnNotifyTitle">任务完成提醒</div>
+          <div class="row-desc" data-i18n="panel.turnNotifyDesc">模型单步完成后触发角色表情和简短提示</div>
         </div>
         <button class="btn" id="btnTurnNotify"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">鼠标穿透</div>
-          <div class="row-desc">开启后鼠标直接穿透挂件，按 Ctrl+Alt+Shift+S 恢复</div>
+          <div class="row-title" data-i18n="panel.clickThroughTitle">鼠标穿透</div>
+          <div class="row-desc" id="clickThroughDesc">开启后鼠标直接穿透挂件，按 Ctrl+Alt+Shift+S 恢复</div>
         </div>
         <button class="btn" id="btnClickThrough"></button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">减少动效</div>
-          <div class="row-desc">关闭悬浮动画、眨眼与过渡动画以降低资源占用</div>
+          <div class="row-title" data-i18n="panel.reducedMotionTitle">减少动效</div>
+          <div class="row-desc" data-i18n="panel.reducedMotionDesc">关闭悬浮动画、眨眼与过渡动画以降低资源占用</div>
         </div>
         <button class="btn" id="btnReducedMotion"></button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">自动启动</div>
+      <div class="section-label" data-i18n="panel.secAutostart">自动启动</div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">随应用自动启动</div>
-          <div class="row-desc" id="autostartDesc">检测到勾选的应用启动时自动拉起挂件，后台仅占约 3MB 内存</div>
+          <div class="row-title" data-i18n="panel.autostartTitle">随应用自动启动</div>
+          <div class="row-desc" id="autostartDesc" data-i18n="panel.autostartDesc">检测到勾选的应用启动时自动拉起挂件，后台仅占约 3MB 内存</div>
         </div>
         <button class="btn" id="btnAutoStartHarnesses"></button>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">关联应用</div>
+          <div class="row-title" data-i18n="panel.autostartTargets">关联应用</div>
         </div>
         <div class="check-row">
           <label class="check-item"><input type="checkbox" id="chkTargetAgy" /><span>Antigravity</span></label>
@@ -312,40 +325,40 @@
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">关联应用全部关闭后自动退出</div>
-          <div class="row-desc">仅在窗口跟随模式下生效，下次打开关联应用时再自动拉起</div>
+          <div class="row-title" data-i18n="panel.autoExitTitle">关联应用全部关闭后自动退出</div>
+          <div class="row-desc" data-i18n="panel.autoExitDesc">仅在窗口跟随模式下生效，下次打开关联应用时再自动拉起</div>
         </div>
         <button class="btn" id="btnAutoExitClosed"></button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">角色与渲染</div>
+      <div class="section-label" data-i18n="panel.secRender">角色与渲染</div>
       <div class="seg-group cols-2" id="renderModeGroup">
-        <button class="seg-btn" data-render="spine">Spine 动态骨骼</button>
-        <button class="seg-btn" data-render="sprite2d">2D 静态差分</button>
+        <button class="seg-btn" data-render="spine" data-i18n="panel.renderSpine">Spine 动态骨骼</button>
+        <button class="seg-btn" data-render="sprite2d" data-i18n="panel.render2d">2D 静态差分</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">自定义表情素材</div>
-          <div class="row-desc" id="exprPackDesc">内置阿罗娜与普拉娜全套表情，放入同名图片即可自动替换</div>
+          <div class="row-title" data-i18n="panel.exprTitle">自定义表情素材</div>
+          <div class="row-desc" id="exprPackDesc" data-i18n="panel.exprDescDefault">内置阿罗娜与普拉娜全套表情，放入同名图片即可自动替换</div>
         </div>
         <div class="inline-actions">
-          <button class="btn is-off" id="btnOpenExprDir">打开目录</button>
-          <button class="btn is-off" id="btnReloadExpr">刷新</button>
+          <button class="btn is-off" id="btnOpenExprDir" data-i18n="panel.openDir">打开目录</button>
+          <button class="btn is-off" id="btnReloadExpr" data-i18n="common.refresh">刷新</button>
         </div>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">台词与语音</div>
+      <div class="section-label" data-i18n="panel.secVoice">台词与语音</div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">台词语言</div>
+          <div class="row-title" data-i18n="panel.dlgLangTitle">台词语言</div>
           <div class="row-desc" id="dialogueLangDesc">默认跟随系统语言，可与配音语言分别设置</div>
         </div>
         <div class="seg-group cols-4" id="dialogueLangGroup" style="margin-bottom:0;">
-          <button class="seg-btn" data-dlang="auto">跟随系统</button>
+          <button class="seg-btn" data-dlang="auto" data-i18n="lang.followSystem">跟随系统</button>
           <button class="seg-btn" data-dlang="zh">中文</button>
           <button class="seg-btn" data-dlang="jp">日本語</button>
           <button class="seg-btn" data-dlang="en">English</button>
@@ -353,18 +366,18 @@
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">开启角色语音</div>
-          <div class="row-desc">点击、摸头及状态变化时播放语音，默认静音</div>
+          <div class="row-title" data-i18n="panel.voiceEnableTitle">开启角色语音</div>
+          <div class="row-desc" data-i18n="panel.voiceEnableDesc">点击、摸头及状态变化时播放语音，默认静音</div>
         </div>
         <button class="btn" id="btnVoiceEnabled"></button>
       </div>
       <div class="seg-group cols-2" id="voiceLangGroup">
-        <button class="seg-btn" data-lang="jp">日语配音</button>
-        <button class="seg-btn" data-lang="zh">中文配音</button>
+        <button class="seg-btn" data-lang="jp" data-i18n="panel.voiceJp">日语配音</button>
+        <button class="seg-btn" data-lang="zh" data-i18n="panel.voiceZh">中文配音</button>
       </div>
       <div class="slider-wrap">
         <div class="slider-head">
-          <span>语音音量</span>
+          <span data-i18n="panel.voiceVol">语音音量</span>
           <span id="volVal">55%</span>
         </div>
         <input type="range" id="volRange" min="0" max="100" step="1" />
@@ -372,127 +385,129 @@
     </div>
 
     <div class="section">
-      <div class="section-label">额度同步与预算</div>
-      <div class="notice-box">
+      <div class="section-label" data-i18n="panel.secQuota">额度同步与预算</div>
+      <div class="notice-box" data-i18n="panel.privacyNotice">
         所有数据均在本地只读采集，不读取登录凭据，不保存对话内容。Antigravity 通过本机调试端口同步剩余额度，Codex 读取本地限额日志，DeepSeek 统计实际 Token 消耗。
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">Antigravity 实时额度同步</div>
-          <div class="row-desc" id="cdpStatusDesc">正在检测本机同步端口…</div>
+          <div class="row-title" data-i18n="panel.cdpTitle">Antigravity 实时额度同步</div>
+          <div class="row-desc" id="cdpStatusDesc" data-i18n="panel.cdpDetecting">正在检测本机同步端口…</div>
         </div>
         <button class="btn" id="btnCdpQuota"></button>
       </div>
       <div class="row row-col" id="cdpGuideRow">
         <div class="row-info">
-          <div class="row-title">快捷方式配置</div>
-          <div class="row-desc" id="cdpGuideHint">自动识别 Antigravity 路径，可为现有快捷方式补齐启动参数或生成独立桌面图标，支持随时还原</div>
+          <div class="row-title" data-i18n="panel.shortcutTitle">快捷方式配置</div>
+          <div class="row-desc" id="cdpGuideHint" data-i18n="panel.shortcutHintDefault">自动识别 Antigravity 路径，可为现有快捷方式补齐启动参数或创建独立桌面图标</div>
         </div>
         <div class="inline-actions" style="width:100%;">
-          <button class="btn" id="btnPatchShortcuts" style="flex:1;">修补现有快捷方式</button>
-          <button class="btn is-off" id="btnRestoreShortcuts" style="display:none;">还原快捷方式</button>
+          <button class="btn" id="btnPatchShortcuts" style="flex:1;" data-i18n="panel.btnPatchShortcuts">修补现有快捷方式</button>
+          <button class="btn is-off" id="btnRestoreShortcuts" style="display:none;" data-i18n="panel.btnRestoreShortcuts">还原快捷方式</button>
         </div>
         <div class="inline-actions" style="width:100%;">
-          <button class="btn is-off" id="btnCreateCdpShortcut" style="flex:1;">创建桌面快捷方式</button>
-          <button class="btn is-off" id="btnLaunchCdpAgy" style="flex:1;">立即以同步模式启动</button>
+          <button class="btn is-off" id="btnCreateCdpShortcut" style="flex:1;" data-i18n="panel.btnCreateShortcut">创建桌面快捷方式</button>
+          <button class="btn is-off" id="btnLaunchCdpAgy" style="flex:1;" data-i18n="panel.btnLaunchCdp">立即以同步模式启动</button>
         </div>
         <div id="cdpFeedbackBox" class="notice-box" style="display:none;width:100%;margin-top:4px;margin-bottom:0;"></div>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">本机同步端口</div>
+          <div class="row-title" data-i18n="panel.cdpPortTitle">本机同步端口</div>
         </div>
         <div class="mirror-row">
-          <input type="number" class="text-input" id="cdpPortInput" min="1024" max="65535" step="1" placeholder="默认 9222" />
-          <button class="btn" id="btnSaveCdpPort">保存</button>
+          <input type="number" class="text-input" id="cdpPortInput" min="1024" max="65535" step="1" data-i18n-placeholder="panel.cdpPortPlaceholder" placeholder="默认 9222" />
+          <button class="btn" id="btnSaveCdpPort" data-i18n="common.save">保存</button>
         </div>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">每日 Token 预算</div>
-          <div class="row-desc">填 0 则只显示实时消耗；设置预算后将按今日用量自动换算剩余百分比</div>
+          <div class="row-title" data-i18n="panel.budgetTitle">每日 Token 预算</div>
+          <div class="row-desc" data-i18n="panel.budgetDesc">填 0 则只显示实时消耗；设置预算后将按今日用量自动换算剩余百分比</div>
         </div>
         <div class="input-pair">
           <div class="field">
-            <label for="agyBudgetInput">Antigravity 日预算</label>
-            <input type="number" id="agyBudgetInput" class="text-input" min="0" step="100000" placeholder="0 表示不设预算" />
+            <label for="agyBudgetInput" data-i18n="panel.agyBudgetLabel">Antigravity 日预算</label>
+            <input type="number" id="agyBudgetInput" class="text-input" min="0" step="100000" data-i18n-placeholder="panel.budgetPlaceholder" placeholder="0 表示不设预算" />
           </div>
           <div class="field">
-            <label for="codexBudgetInput">Codex 日预算</label>
-            <input type="number" id="codexBudgetInput" class="text-input" min="0" step="100000" placeholder="0 表示不设预算" />
+            <label for="codexBudgetInput" data-i18n="panel.codexBudgetLabel">Codex 日预算</label>
+            <input type="number" id="codexBudgetInput" class="text-input" min="0" step="100000" data-i18n-placeholder="panel.budgetPlaceholder" placeholder="0 表示不设预算" />
           </div>
         </div>
-        <button class="btn" id="btnSaveBudgets">保存预算</button>
+        <button class="btn" id="btnSaveBudgets" data-i18n="panel.btnSaveBudgets">保存预算</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">立即刷新用量与额度</div>
-          <div class="row-desc" id="refreshHint">重新扫描本地日志并同步最新剩余额度</div>
+          <div class="row-title" data-i18n="panel.refreshNowTitle">立即刷新用量与额度</div>
+          <div class="row-desc" id="refreshHint" data-i18n="panel.refreshNowDesc">重新扫描本地日志并同步最新剩余额度</div>
         </div>
-        <button class="btn" id="btnRefreshNow">立即刷新</button>
+        <button class="btn" id="btnRefreshNow" data-i18n="panel.btnRefreshNow">立即刷新</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">手动填写剩余额度</div>
-          <div class="row-desc">开启后使用下方手动输入的 5 小时与 1 周剩余比例</div>
+          <div class="row-title" data-i18n="panel.manualTitle">手动填写剩余额度</div>
+          <div class="row-desc" data-i18n="panel.manualDesc">开启后使用下方手动输入的 5 小时与 1 周剩余比例</div>
         </div>
         <button class="btn" id="btnManualQuota"></button>
       </div>
       <div class="row row-col" id="manualInputsWrap" style="display:none;">
         <div class="input-pair">
           <div class="field">
-            <label for="input5h">5 小时剩余 %</label>
+            <label for="input5h" data-i18n="panel.manual5hLabel">5 小时剩余 %</label>
             <input type="number" id="input5h" class="text-input" min="0" max="100" step="1" placeholder="0-100" />
           </div>
           <div class="field">
-            <label for="input1w">1 周剩余 %</label>
+            <label for="input1w" data-i18n="panel.manual1wLabel">1 周剩余 %</label>
             <input type="number" id="input1w" class="text-input" min="0" max="100" step="1" placeholder="0-100" />
           </div>
         </div>
-        <button class="btn" id="btnSaveManual">保存</button>
+        <button class="btn" id="btnSaveManual" data-i18n="common.save">保存</button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-label">应用更新</div>
+      <div class="section-label" data-i18n="panel.secUpdate">应用更新</div>
       <div class="update-banner" id="updateBanner">
         <div class="row-info">
           <div class="row-title" id="updateTitle">新版本已就绪</div>
           <div class="row-desc" id="updateNotes"></div>
         </div>
-        <button class="btn" id="btnRelaunch">立即重启</button>
+        <button class="btn" id="btnRelaunch" data-i18n="panel.btnRelaunch">立即重启</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">当前版本：<span id="curVerText">v2.2.0</span></div>
+          <div class="row-title"><span data-i18n="panel.curVerLabel">当前版本：</span><span id="curVerText">v2.2.0</span></div>
           <div class="row-desc" id="updateDesc">尚未检查更新</div>
         </div>
-        <button class="btn" id="btnCheckUpdate">检查更新</button>
+        <button class="btn" id="btnCheckUpdate" data-i18n="panel.btnCheckUpdate">检查更新</button>
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title">自动检查更新</div>
-          <div class="row-desc">每 12 小时在后台检查一次新版本</div>
+          <div class="row-title" data-i18n="panel.autoUpdateTitle">自动检查更新</div>
+          <div class="row-desc" data-i18n="panel.autoUpdateDesc">每 12 小时在后台检查一次新版本</div>
         </div>
         <button class="btn" id="btnAutoUpdate"></button>
       </div>
       <div class="row row-col">
         <div class="row-info">
-          <div class="row-title">下载镜像前缀</div>
-          <div class="row-desc">留空直连 GitHub，国内网络可填写镜像地址如 https://gh-proxy.com/</div>
+          <div class="row-title" data-i18n="panel.mirrorTitle">下载镜像前缀</div>
+          <div class="row-desc" data-i18n="panel.mirrorDesc">留空直连 GitHub，国内网络可填写镜像地址如 https://gh-proxy.com/</div>
         </div>
         <div class="mirror-row">
-          <input type="text" class="text-input" id="mirrorInput" placeholder="留空直连" />
-          <button class="btn" id="btnSaveMirror">保存</button>
+          <input type="text" class="text-input" id="mirrorInput" data-i18n-placeholder="panel.mirrorPlaceholder" placeholder="留空直连" />
+          <button class="btn" id="btnSaveMirror" data-i18n="common.save">保存</button>
         </div>
       </div>
     </div>
 
-    <div class="footer">本地轻量桌面挂件 · 不修改任何关联应用文件</div>
+    <div class="footer" data-i18n="app.footer">本地轻量桌面挂件 · 不修改任何关联应用文件</div>
   </div>
 
   <script>
     (function () {
+      const i18n = window.ShittimI18n;
+      const t = (key, vars) => (i18n ? i18n.t(key, vars) : key);
       const token = new URLSearchParams(window.location.search).get("token") || "";
       async function apiFetch(url, options) {
         if (window.sidecar && typeof window.sidecar.fetch === "function") {
@@ -515,20 +530,52 @@
       let shortcutPatch = { patchedCount: 0, patchedPaths: [] };
       let cdpActionHint = "";
       let exprPacks = null;
+      let systemUiLang = "zh";
       let systemDialogueLang = "zh";
+      let lastAppliedUiLang = null;
       let isNight = false;
       let checkingUpdate = false;
+      let relaunching = false;
       let updateHint = "";
+      let refreshState = "idle";
 
       const $ = (id) => document.getElementById(id);
-      function setToggleBtn(id, on, onText = "已启用", offText = "已禁用") {
+
+      function resolveEffectiveUiLang() {
+        const mode = cfg.uiLang || "auto";
+        if (mode === "zh" || mode === "jp" || mode === "en") return mode;
+        return systemUiLang || "zh";
+      }
+
+      function syncUiLang() {
+        if (!i18n) return;
+        const lang = i18n.setLang(resolveEffectiveUiLang());
+        if (lang !== lastAppliedUiLang) {
+          lastAppliedUiLang = lang;
+          document.title = t("app.panelTitle");
+          i18n.applyDom(document);
+        }
+      }
+
+      function formatThemeSource(code) {
+        if (code === "system") return t("panel.tsSystem");
+        if (code === "active_harness") return t("panel.tsActive");
+        if (code === "antigravity") return "Antigravity";
+        if (code === "codex") return "Codex";
+        if (code === "deepseek") return "DeepSeek";
+        return code || t("panel.tsSystem");
+      }
+
+      function setToggleBtn(id, on, onKey = "common.enabled", offKey = "common.disabled") {
         const el = $(id);
         if (!el) return;
-        el.textContent = on ? onText : offText;
+        el.textContent = on ? t(onKey) : t(offKey);
         el.classList.toggle("is-off", !on);
       }
 
       function render() {
+        syncUiLang();
+
         const effectiveNight =
           cfg.characterMode === "plana"
             ? true
@@ -540,16 +587,23 @@
 
         setToggleBtn("btnEnabled", cfg.enabled !== false);
         setToggleBtn("btnCompactBar", cfg.compactBarVisible !== false);
-        setToggleBtn("btnIdleChatter", cfg.idleChatterEnabled !== false, "已开启", "已关闭");
+        setToggleBtn("btnIdleChatter", cfg.idleChatterEnabled !== false, "common.on", "common.off");
         setToggleBtn("btnEyeTrack", cfg.eyeTrackingEnabled !== false);
         setToggleBtn("btnTurnNotify", cfg.turnNotifyEnabled !== false);
-        setToggleBtn("btnClickThrough", Boolean(cfg.clickThrough), "已开启", "已关闭");
-        setToggleBtn("btnReducedMotion", Boolean(cfg.reducedMotion), "已开启", "已关闭");
-        setToggleBtn("btnAutoStartHarnesses", Boolean(cfg.autoStartWithHarnesses), "已开启", "已关闭");
-        setToggleBtn("btnAutoExitClosed", cfg.autoExitWhenHarnessesClosed !== false, "已开启", "常驻");
-        setToggleBtn("btnVoiceEnabled", Boolean(cfg.voiceEnabled), "已开启", "静音");
-        setToggleBtn("btnCdpQuota", cfg.cdpQuotaEnabled !== false, "已开启", "已关闭");
-        setToggleBtn("btnManualQuota", Boolean(cfg.manualQuotaEnabled), "已开启", "已关闭");
+        setToggleBtn("btnClickThrough", Boolean(cfg.clickThrough), "common.on", "common.off");
+        setToggleBtn("btnReducedMotion", Boolean(cfg.reducedMotion), "common.on", "common.off");
+        setToggleBtn("btnAutoStartHarnesses", Boolean(cfg.autoStartWithHarnesses), "common.on", "common.off");
+        setToggleBtn("btnAutoExitClosed", cfg.autoExitWhenHarnessesClosed !== false, "common.on", "common.resident");
+        setToggleBtn("btnVoiceEnabled", Boolean(cfg.voiceEnabled), "common.on", "common.muted");
+        setToggleBtn("btnCdpQuota", cfg.cdpQuotaEnabled !== false, "common.on", "common.off");
+        setToggleBtn("btnManualQuota", Boolean(cfg.manualQuotaEnabled), "common.on", "common.off");
+
+        $("showWidgetDesc").textContent = t("panel.showWidgetDesc", {
+          shortcut: cfg.recallShortcut || "Ctrl+Alt+S",
+        });
+        $("clickThroughDesc").textContent = t("panel.clickThroughDesc", {
+          shortcut: cfg.unblockShortcut || "Ctrl+Alt+Shift+S",
+        });
 
         const targets = cfg.autoStartTargets || {};
         $("chkTargetAgy").checked = targets.antigravity !== false;
@@ -560,10 +614,19 @@
         $("pillAgy").classList.toggle("online", running.includes("antigravity"));
         $("pillCodex").classList.toggle("online", running.includes("codex"));
         $("pillDsh").classList.toggle("online", running.includes("deepseek"));
-        const decided = themeInfo?.decidedBy || "system";
+        const decided = formatThemeSource(themeInfo?.decidedBy || "system");
         $("pillTheme").textContent = themeInfo?.hasThemeConflict
-          ? `主题跟随：${decided}`
-          : `主题：${decided}`;
+          ? t("panel.themeFollowLabel", { theme: decided })
+          : t("panel.themeLabel", { theme: decided });
+
+        const langLabels = { zh: "中文", jp: "日本語", en: "English" };
+        document.querySelectorAll("#uiLangGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.uilang === (cfg.uiLang || "auto"));
+        });
+        $("uiLangDesc").textContent =
+          (cfg.uiLang || "auto") === "auto"
+            ? t("panel.uiLangDescAuto", { lang: langLabels[systemUiLang] || "English" })
+            : t("panel.uiLangDescManual", { lang: langLabels[cfg.uiLang] || cfg.uiLang });
 
         document.querySelectorAll("#charModeGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.char === (cfg.characterMode || "auto"));
@@ -583,17 +646,16 @@
           const pc = exprPacks.plana?.count || 0;
           $("exprPackDesc").textContent =
             ac + pc > 0
-              ? `已加载阿罗娜 ${ac} 张、普拉娜 ${pc} 张，放入同名图片可自动替换`
-              : "未检测到 2D 表情图片，将自动使用 Spine 骨骼";
+              ? t("panel.exprDescLoaded", { arona: ac, plana: pc })
+              : t("panel.exprDescEmpty");
         }
-        const langLabels = { zh: "中文", jp: "日本語", en: "English" };
         document.querySelectorAll("#dialogueLangGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.dlang === (cfg.dialogueLang || "auto"));
         });
         $("dialogueLangDesc").textContent =
           (cfg.dialogueLang || "auto") === "auto"
-            ? `当前跟随系统语言：${langLabels[systemDialogueLang] || "English"}`
-            : `当前显示语言：${langLabels[cfg.dialogueLang] || cfg.dialogueLang}`;
+            ? t("panel.dlgLangDescAuto", { lang: langLabels[systemDialogueLang] || "English" })
+            : t("panel.dlgLangDescManual", { lang: langLabels[cfg.dialogueLang] || cfg.dialogueLang });
         document.querySelectorAll("#voiceLangGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.lang === (cfg.voiceLang || "jp"));
         });
@@ -611,7 +673,7 @@
         const cdpStatusEl = $("cdpStatusDesc");
         if (cdpStatusEl) {
           if (cfg.cdpQuotaEnabled === false) {
-            cdpStatusEl.textContent = "已关闭，当前仅统计本地用量";
+            cdpStatusEl.textContent = t("panel.cdpOff");
           } else if (
             quotaWindows &&
             quotaWindows.source === "cdp" &&
@@ -619,33 +681,34 @@
           ) {
             const h5 = quotaWindows.fiveHour !== null ? `${quotaWindows.fiveHour}%` : "—";
             const w1 = quotaWindows.weekly !== null ? `${quotaWindows.weekly}%` : "—";
-            cdpStatusEl.textContent = `● 已同步 · 5H ${h5} · 1W ${w1}`;
+            cdpStatusEl.textContent = t("panel.cdpSynced", { h5, w1 });
           } else if (quotaWindows && quotaWindows.source === "cdp" && quotaWindows.online) {
-            cdpStatusEl.textContent = `● 已连接端口 ${cdpPortNum}，点击下方「立即刷新」获取剩余额度`;
+            cdpStatusEl.textContent = t("panel.cdpConnectedNoCache", { port: cdpPortNum });
           } else {
             const agyRunning = (harnessInfo?.running || []).includes("antigravity");
             cdpStatusEl.textContent = agyRunning
-              ? `○ 未检测到端口 ${cdpPortNum}，退出 Antigravity 后通过下方入口启动即可同步`
-              : `○ 未检测到端口 ${cdpPortNum}，可点击下方「立即以同步模式启动」`;
+              ? t("panel.cdpNotDetectedPatched", { port: cdpPortNum })
+              : t("panel.cdpNotDetected", { port: cdpPortNum });
           }
         }
         const cdpGuideHintEl = $("cdpGuideHint");
         const patchedCount = Number(shortcutPatch?.patchedCount || 0);
         if ($("btnPatchShortcuts")) {
           $("btnPatchShortcuts").textContent =
-            patchedCount > 0 ? `重新修补 · 已修补 ${patchedCount} 个` : "修补现有快捷方式";
+            patchedCount > 0
+              ? t("panel.btnRepatchShortcuts", { count: patchedCount })
+              : t("panel.btnPatchShortcuts");
         }
         if ($("btnRestoreShortcuts")) {
           $("btnRestoreShortcuts").style.display = patchedCount > 0 ? "inline-flex" : "none";
         }
         if (cdpGuideHintEl) {
           if (patchedCount > 0) {
-            cdpGuideHintEl.textContent = `已修补 ${patchedCount} 个快捷方式，原参数已备份，重启 Antigravity 即可生效`;
+            cdpGuideHintEl.textContent = t("panel.shortcutHintPatched", { count: patchedCount });
           } else if (detectedAgyExe) {
-            cdpGuideHintEl.textContent = `已找到应用路径：${detectedAgyExe}`;
+            cdpGuideHintEl.textContent = t("panel.shortcutHintDetected", { path: detectedAgyExe });
           } else {
-            cdpGuideHintEl.textContent =
-              "自动识别 Antigravity 路径，可为现有快捷方式补齐启动参数或创建独立桌面图标";
+            cdpGuideHintEl.textContent = t("panel.shortcutHintDefault");
           }
         }
         const fbEl = $("cdpFeedbackBox");
@@ -657,6 +720,14 @@
             fbEl.style.display = "none";
           }
         }
+        if (refreshState === "busy") {
+          $("refreshHint").textContent = t("panel.refreshing");
+        } else if (refreshState === "done") {
+          $("refreshHint").textContent = t("panel.refreshDone");
+        } else {
+          $("refreshHint").textContent = t("panel.refreshNowDesc");
+        }
+
         if (document.activeElement !== $("cdpPortInput")) {
           $("cdpPortInput").value = cdpPortNum;
         }
@@ -680,16 +751,19 @@
         const pendingVer = updateState.pendingUpdateVersion || updateState.pendingVersion;
         $("updateBanner").classList.toggle("visible", Boolean(pendingVer));
         if (pendingVer) {
-          $("updateTitle").textContent = "新版本 v" + pendingVer + " 已就绪";
-          $("updateNotes").textContent = updateState.pendingUpdateNotes || "重启独立挂件后立即生效";
+          $("updateTitle").textContent = t("panel.updateReadyTitle", { version: pendingVer });
+          $("updateNotes").textContent = updateState.pendingUpdateNotes || t("panel.updateReadyNotes");
         }
+        $("btnRelaunch").textContent = relaunching ? t("panel.relaunching") : t("panel.btnRelaunch");
         $("btnCheckUpdate").disabled = checkingUpdate;
-        $("btnCheckUpdate").textContent = checkingUpdate ? "检查中..." : "检查更新";
+        $("btnCheckUpdate").textContent = checkingUpdate
+          ? t("panel.checkingUpdate")
+          : t("panel.btnCheckUpdate");
         $("updateDesc").textContent =
           updateHint ||
           (updateState.lastCheckAt
-            ? "上次检查：" + new Date(updateState.lastCheckAt).toLocaleString()
-            : "上次检查：尚未检查");
+            ? t("panel.lastCheckAt", { time: new Date(updateState.lastCheckAt).toLocaleString() })
+            : t("panel.lastCheckNever"));
         setToggleBtn("btnAutoUpdate", updateState.autoUpdate !== false);
         if (document.activeElement !== $("mirrorInput")) {
           $("mirrorInput").value = updateState.mirrorPrefix || "";
@@ -729,7 +803,8 @@
               shortcutPatch = d.shortcutPatch;
             }
             exprPacks = d.expressionPacks || null;
-            systemDialogueLang = d.systemDialogueLang || "zh";
+            systemUiLang = d.systemUiLang || d.systemDialogueLang || "zh";
+            systemDialogueLang = d.systemDialogueLang || systemUiLang;
             isNight = Boolean(d.isNight);
             render();
           }
@@ -779,66 +854,66 @@
       $("btnCdpQuota").addEventListener("click", () => saveConfig({ cdpQuotaEnabled: cfg.cdpQuotaEnabled === false }));
       $("btnPatchShortcuts").addEventListener("click", async () => {
         $("btnPatchShortcuts").disabled = true;
-        cdpActionHint = "正在扫描桌面与开始菜单中的 Antigravity 快捷方式并备份原参数…";
+        cdpActionHint = t("panel.cdpPatching");
         render();
         try {
           const r = await apiFetch("/api/cdp/patch-shortcuts", { method: "POST", body: "{}" });
           const d = await r.json().catch(() => null);
           if (d?.shortcutPatch) shortcutPatch = d.shortcutPatch;
           cdpActionHint = d?.ok
-            ? d.message || "已修补现有快捷方式"
-            : d?.error || "当前运行模式暂不支持一键修补快捷方式";
+            ? d.message || t("panel.cdpPatchedFallback")
+            : d?.error || t("panel.cdpPatchUnsupported");
         } catch (_) {
-          cdpActionHint = "修补快捷方式请求失败，请检查本地服务状态";
+          cdpActionHint = t("panel.cdpPatchReqFail");
         }
         $("btnPatchShortcuts").disabled = false;
         render();
       });
       $("btnRestoreShortcuts").addEventListener("click", async () => {
         $("btnRestoreShortcuts").disabled = true;
-        cdpActionHint = "正在还原原有快捷方式参数…";
+        cdpActionHint = t("panel.cdpRestoring");
         render();
         try {
           const r = await apiFetch("/api/cdp/restore-shortcuts", { method: "POST", body: "{}" });
           const d = await r.json().catch(() => null);
           if (d?.shortcutPatch) shortcutPatch = d.shortcutPatch;
           cdpActionHint = d?.ok
-            ? d.message || "已还原原有快捷方式"
-            : d?.error || "还原快捷方式失败";
+            ? d.message || t("panel.cdpRestoredFallback")
+            : d?.error || t("panel.cdpRestoreFail");
         } catch (_) {
-          cdpActionHint = "还原快捷方式请求失败";
+          cdpActionHint = t("panel.cdpRestoreReqFail");
         }
         $("btnRestoreShortcuts").disabled = false;
         render();
       });
       $("btnCreateCdpShortcut").addEventListener("click", async () => {
         $("btnCreateCdpShortcut").disabled = true;
-        cdpActionHint = "正在自动识别 Antigravity 路径并生成桌面快捷方式…";
+        cdpActionHint = t("panel.cdpCreating");
         render();
         try {
           const r = await apiFetch("/api/cdp/create-shortcut", { method: "POST", body: "{}" });
           const d = await r.json().catch(() => null);
           cdpActionHint = d?.ok
-            ? d.message || "已在桌面创建快捷方式"
-            : d?.error || "当前模式暂不支持创建快捷方式";
+            ? d.message || t("panel.cdpCreatedFallback")
+            : d?.error || t("panel.cdpCreateUnsupported");
         } catch (_) {
-          cdpActionHint = "生成快捷方式请求失败，请检查本地服务状态";
+          cdpActionHint = t("panel.cdpCreateReqFail");
         }
         $("btnCreateCdpShortcut").disabled = false;
         render();
       });
       $("btnLaunchCdpAgy").addEventListener("click", async () => {
         $("btnLaunchCdpAgy").disabled = true;
-        cdpActionHint = "正在检测宿主状态并尝试以额度同步模式启动…";
+        cdpActionHint = t("panel.cdpLaunching");
         render();
         try {
           const r = await apiFetch("/api/cdp/launch", { method: "POST", body: "{}" });
           const d = await r.json().catch(() => null);
           cdpActionHint = d?.ok
-            ? d.message || "已启动 Antigravity"
-            : d?.error || "当前运行模式暂不支持一键拉起，请双击桌面快捷方式启动";
+            ? d.message || t("panel.cdpLaunchedFallback")
+            : d?.error || t("panel.cdpLaunchUnsupported");
         } catch (_) {
-          cdpActionHint = "启动请求失败，请检查本地服务状态";
+          cdpActionHint = t("panel.cdpLaunchReqFail");
         }
         $("btnLaunchCdpAgy").disabled = false;
         render();
@@ -854,6 +929,9 @@
         });
       });
 
+      document.querySelectorAll("#uiLangGroup .seg-btn").forEach((b) => {
+        b.addEventListener("click", () => saveConfig({ uiLang: b.dataset.uilang }));
+      });
       document.querySelectorAll("#charModeGroup .seg-btn").forEach((b) => {
         b.addEventListener("click", () => saveConfig({ characterMode: b.dataset.char }));
       });
@@ -902,13 +980,15 @@
 
       $("btnRefreshNow").addEventListener("click", async () => {
         $("btnRefreshNow").disabled = true;
-        $("refreshHint").textContent = "正在刷新…";
+        refreshState = "busy";
+        render();
         try {
           await apiFetch("/api/refresh", { method: "POST", body: "{}" });
         } catch (_) {}
         setTimeout(() => {
           $("btnRefreshNow").disabled = false;
-          $("refreshHint").textContent = "已触发刷新";
+          refreshState = "done";
+          render();
         }, 900);
       });
 
@@ -930,13 +1010,13 @@
         });
         const d = await r.json();
         if (d && d.updateState) updateState = d.updateState;
-        updateHint = "镜像配置已保存";
+        updateHint = t("panel.mirrorSaved");
         render();
       });
 
       $("btnCheckUpdate").addEventListener("click", async () => {
         checkingUpdate = true;
-        updateHint = "正在连接 GitHub Release...";
+        updateHint = t("panel.updateConnecting");
         render();
         try {
           const r = await apiFetch("/api/update/check", { method: "POST", body: "{}" });
@@ -945,13 +1025,13 @@
           if (d && d.ok && d.result) {
             updateHint =
               d.result.status === "up_to_date"
-                ? "当前已是最新版本"
-                : "已下载 v" + (d.result.version || "") + "，重启生效";
+                ? t("panel.updateUpToDate")
+                : t("panel.updateDownloaded", { version: d.result.version || "" });
           } else {
-            updateHint = "检查失败：" + (d?.error || "网络异常");
+            updateHint = t("panel.updateFailed", { error: d?.error || t("panel.updateNetErr") });
           }
         } catch (_) {
-          updateHint = "检查失败：无法连接本地服务";
+          updateHint = t("panel.updateLocalErr");
         }
         checkingUpdate = false;
         render();
@@ -959,7 +1039,8 @@
 
       $("btnRelaunch").addEventListener("click", async () => {
         $("btnRelaunch").disabled = true;
-        $("btnRelaunch").textContent = "正在重启...";
+        relaunching = true;
+        render();
         await apiFetch("/api/relaunch", { method: "POST", body: "{}" }).catch(() => {});
       });
 

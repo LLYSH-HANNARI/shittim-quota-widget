@@ -31,7 +31,7 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["SimpChinese", "English"],
+        "languages": ["English", "SimpChinese", "Japanese"],
         "displayLanguageSelector": false
       }
     }

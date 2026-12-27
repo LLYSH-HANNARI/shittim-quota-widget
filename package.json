@@ -1,81 +1,16 @@
 {
-  "name": "antigravity-shittim-quota-widget",
+  "name": "shittim-quota-widget",
   "version": "2.2.0",
   "author": "LLYSH-HANNARI",
   "private": true,
-  "main": "app/main.js",
-  "description": "什亭额度挂件 v2.2 — Tauri v2 + Rust 轻量透明桌宠（并存保留 Electron 入口作对照，支持三端只读监控、本机 CDP 额度、二合一守望自启与原地自更新）",
+  "description": "什亭额度挂件 — 基于 Rust + Tauri v2 的轻量透明桌面 AI 额度挂件（支持 Antigravity / Codex / DeepSeek Harness 只读监控、本机 CDP 额度同步、三语界面、二合一守望自启与原地自更新）",
   "scripts": {
-    "start": "electron .",
-    "start:dev": "electron . --dev",
     "stage:tauri": "node scripts/stage-tauri-assets.mjs",
     "dev:tauri": "node scripts/stage-tauri-assets.mjs && cargo run --manifest-path src-tauri/Cargo.toml",
+    "test:assets": "node --test test/*.test.js",
     "test:tauri": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test": "npm run test:assets && npm run test:tauri",
     "build:tauri:portable": "node scripts/stage-tauri-assets.mjs && cargo build --release --manifest-path src-tauri/Cargo.toml && node scripts/package-tauri-release.mjs",
-    "build:tauri:nsis": "node scripts/stage-tauri-assets.mjs && cargo tauri build --config src-tauri/tauri.conf.json --bundles nsis && node scripts/package-tauri-release.mjs",
-    "package:runtime": "node scripts/package-runtime.mjs",
-    "test:js": "node --test test/*.test.js",
-    "test:rust": "cargo test --manifest-path installer/Cargo.toml && cargo test --manifest-path src-tauri/Cargo.toml",
-    "test": "npm run test:js && npm run test:rust",
-    "build:engine": "cargo build --release --manifest-path installer/Cargo.toml",
-    "build:electron": "cargo build --release --manifest-path installer/Cargo.toml && electron-builder --win dir",
-    "build:release": "node scripts/package-runtime.mjs --out dist-release && cargo build --release --manifest-path installer/Cargo.toml && electron-builder --win nsis portable"
-  },
-  "build": {
-    "appId": "com.shittim.quota-widget",
-    "productName": "Shittim Quota Widget",
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "app/**/*",
-      "version.json",
-      "package.json",
-      "!dist-electron",
-      "!dist-release",
-      "!installer",
-      "!test",
-      "!docs"
-    ],
-    "extraResources": [
-      {
-        "from": "src",
-        "to": "runtime",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "assets",
-        "to": "runtime/assets"
-      },
-      {
-        "from": "installer/target/release/ag-shittim-quota-widget.exe",
-        "to": "bin/ag-shittim-quota-widget.exe"
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "icon": "assets/logo.png"
-    },
-    "nsis": {
-      "artifactName": "Shittim-Quota-Widget-Setup-win-x64.exe",
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "perMachine": false
-    },
-    "portable": {
-      "artifactName": "Shittim-Quota-Widget-Portable-win-x64.exe"
-    }
-  },
-  "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
-  },
-  "dependencies": {
-    "fzstd": "^0.1.1"
+    "build:tauri:nsis": "node scripts/stage-tauri-assets.mjs && cargo tauri build --config src-tauri/tauri.conf.json --bundles nsis && node scripts/package-tauri-release.mjs"
   }
 }
