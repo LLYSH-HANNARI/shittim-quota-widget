@@ -29,8 +29,6 @@ pub struct WidgetConfig {
     pub character_mode: String,
     pub theme_source_mode: String,
     pub active_harness_filter: String,
-    pub render_mode: String,
-    pub expression_pack_dir: String,
     pub display_mode: String,
     pub scale: i32,
     pub dock_side: String,
@@ -79,8 +77,6 @@ impl Default for WidgetConfig {
             character_mode: "auto".into(),
             theme_source_mode: "active_harness".into(),
             active_harness_filter: "all".into(),
-            render_mode: "spine".into(),
-            expression_pack_dir: String::new(),
             display_mode: "host".into(),
             scale: 210,
             dock_side: "right".into(),
@@ -247,12 +243,6 @@ pub fn normalize_config_value(raw: &Value) -> WidgetConfig {
             &["all", "antigravity", "codex", "deepseek"],
             &d.active_harness_filter,
         ),
-        render_mode: pick_enum(map, "renderMode", &["spine", "sprite2d"], &d.render_mode),
-        expression_pack_dir: map
-            .get("expressionPackDir")
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default(),
         display_mode: pick_enum(map, "displayMode", &["host", "desktop"], &d.display_mode),
         scale: clamp_i32(map, "scale", 140, 360, d.scale),
         dock_side: pick_enum(map, "dockSide", &["", "left", "right"], &d.dock_side),

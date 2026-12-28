@@ -2,9 +2,8 @@
 
 use crate::app_state::AppCore;
 use crate::runtime::config::resolve_system_dialogue_lang;
-use crate::runtime::expression_pack::ensure_expressions_scaffold;
 use crate::runtime::i18n::{self, pick, UiLang};
-use crate::runtime::paths::{open_folder_in_explorer, APP_VERSION};
+use crate::runtime::paths::APP_VERSION;
 use crate::runtime::updater::{apply_staged_update_and_relaunch, check_and_stage_update};
 use crate::runtime::watcher::clear_app_lock;
 use tauri::image::Image;
@@ -51,13 +50,6 @@ fn build_tray_menu(app: &AppHandle, lang: UiLang) -> tauri::Result<Menu<tauri::W
         true,
         None::<&str>,
     )?;
-    let open_expr = MenuItem::with_id(
-        app,
-        "tray_open_expr",
-        pick(lang, "打开表情素材目录", "表情フォルダを開く", "Open Expressions Folder"),
-        true,
-        None::<&str>,
-    )?;
     let sep3 = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(
         app,
@@ -77,7 +69,6 @@ fn build_tray_menu(app: &AppHandle, lang: UiLang) -> tauri::Result<Menu<tauri::W
             &refresh,
             &sep2,
             &check_upd,
-            &open_expr,
             &sep3,
             &quit,
         ],
@@ -121,6 +112,7 @@ pub fn open_settings_window(app: &AppHandle, core: &AppCore) {
 
     let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::External(url))
         .title(i18n::settings_window_title(lang))
+        .additional_browser_args(crate::app_state::WEBVIEW2_BROWSER_ARGS)
         .inner_size(460.0, 760.0)
         .min_inner_size(380.0, 540.0)
         .resizable(true)
@@ -264,39 +256,6 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
                     pick(lang, "主题跟随系统", "テーマ：システム", "Theme: System"),
                     true,
                     cfg.theme_source_mode == "system",
-                    None::<&str>,
-                )?,
-            ],
-        )?;
-
-        // 渲染模式子菜单
-        let render_sub = Submenu::with_items(
-            app,
-            pick(lang, "渲染方式", "表示モード", "Render Mode"),
-            true,
-            &[
-                &CheckMenuItem::with_id(
-                    app,
-                    "render_spine",
-                    pick(lang, "Spine 动态骨骼", "Spine アニメーション", "Spine Animation"),
-                    true,
-                    cfg.render_mode == "spine",
-                    None::<&str>,
-                )?,
-                &CheckMenuItem::with_id(
-                    app,
-                    "render_2d",
-                    pick(lang, "2D 静态差分", "2D 立ち絵差分", "2D Static Sprites"),
-                    true,
-                    cfg.render_mode == "sprite2d",
-                    None::<&str>,
-                )?,
-                &PredefinedMenuItem::separator(app)?,
-                &MenuItem::with_id(
-                    app,
-                    "ctx_open_expr",
-                    pick(lang, "打开表情素材目录", "表情フォルダを開く", "Open Expressions Folder"),
-                    true,
                     None::<&str>,
                 )?,
             ],
@@ -448,7 +407,6 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
                 &sep1,
                 &open_panel,
                 &char_sub,
-                &render_sub,
                 &host_follow,
                 &compact_bar,
                 &ui_lang_sub,
@@ -472,11 +430,13 @@ pub fn show_widget_context_menu(app: &AppHandle, core: &AppCore) {
             let mut st = core.inner.lock().unwrap();
             st.context_menu_open = true;
         }
+        core.notify_hit_tracker();
         let _ = win.popup_menu(&menu);
         {
             let mut st = core.inner.lock().unwrap();
             st.context_menu_open = false;
         }
+        core.notify_hit_tracker();
         core.sync_window_placement(app);
     }
 }
@@ -507,12 +467,6 @@ pub fn handle_menu_action(app: &AppHandle, core: &AppCore, id: &str) {
                 }
             });
         }
-        "tray_open_expr" | "ctx_open_expr" => {
-            core.reload_expression_packs();
-            let dir = core.inner.lock().unwrap().expressions_base_dir.clone();
-            ensure_expressions_scaffold(&dir);
-            let _ = open_folder_in_explorer(&dir);
-        }
         "char_auto" => {
             let _ = core.apply_config_update(app, &serde_json::json!({ "characterMode": "auto" }), true);
         }
@@ -536,12 +490,6 @@ pub fn handle_menu_action(app: &AppHandle, core: &AppCore, id: &str) {
         }
         "theme_sys" => {
             let _ = core.apply_config_update(app, &serde_json::json!({ "themeSourceMode": "system" }), true);
-        }
-        "render_spine" => {
-            let _ = core.apply_config_update(app, &serde_json::json!({ "renderMode": "spine" }), true);
-        }
-        "render_2d" => {
-            let _ = core.apply_config_update(app, &serde_json::json!({ "renderMode": "sprite2d" }), true);
         }
         "toggle_display_mode" => {
             let cur = core.inner.lock().unwrap().config.display_mode.clone();
@@ -604,20 +552,15 @@ pub fn handle_menu_action(app: &AppHandle, core: &AppCore, id: &str) {
             let app_c = app.clone();
             let core_c = core.clone();
             std::thread::spawn(move || {
-                {
-                    let mut st = core_c.inner.lock().unwrap();
-                    st.quitting = true;
-                }
+                // 拉起新进程前务必先刷盘账本，确保新实例读到最新记录
+                core_c.mark_quitting_and_flush();
                 clear_app_lock();
                 let _ = apply_staged_update_and_relaunch();
                 app_c.exit(0);
             });
         }
         "tray_quit" | "ctx_quit" => {
-            {
-                let mut st = core.inner.lock().unwrap();
-                st.quitting = true;
-            }
+            core.mark_quitting_and_flush();
             clear_app_lock();
             app.exit(0);
         }

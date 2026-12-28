@@ -1,9 +1,10 @@
-use crate::runtime::paths::write_text_atomic;
 use chrono::{DateTime, Datelike, Local, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufWriter, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 pub const VALID_HARNESSES: &[&str] = &["antigravity", "codex", "deepseek"];
 
@@ -57,6 +58,13 @@ pub struct StepInput {
 struct LedgerDiskFile {
     schema_version: u32,
     records: Vec<LedgerRecord>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LedgerDiskFileRef<'a> {
+    schema_version: u32,
+    records: Vec<&'a LedgerRecord>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -334,7 +342,8 @@ pub struct UsageLedger {
     storage_path: Option<PathBuf>,
     records: HashMap<String, LedgerRecord>,
     revision: u64,
-    cached_snapshot: Option<(SnapshotCacheKey, LedgerSnapshot)>,
+    dirty: bool,
+    cached_snapshot: Option<(SnapshotCacheKey, Arc<LedgerSnapshot>)>,
 }
 
 impl UsageLedger {
@@ -370,6 +379,7 @@ impl UsageLedger {
             storage_path,
             records,
             revision: 0,
+            dirty: false,
             cached_snapshot: None,
         }
     }
@@ -385,32 +395,61 @@ impl UsageLedger {
         }
         self.records.insert(next.id.clone(), next.clone());
         self.revision = self.revision.wrapping_add(1);
+        self.dirty = true;
         self.cached_snapshot = None;
         Some(next)
     }
 
-    pub fn save_at(&self, now_ms: i64) {
+    pub fn save_at(&mut self, now_ms: i64) {
+        let cutoff = now_ms - 90 * 86_400_000;
+        let prev_len = self.records.len();
+        self.records.retain(|_, r| r.ts_ms >= cutoff);
+        if self.records.len() != prev_len {
+            self.revision = self.revision.wrapping_add(1);
+            self.cached_snapshot = None;
+            if self.records.capacity() > self.records.len().saturating_mul(2) + 256 {
+                self.records.shrink_to_fit();
+            }
+        }
+
         let Some(ref path) = self.storage_path else {
+            self.dirty = false;
             return;
         };
-        let cutoff = now_ms - 90 * 86_400_000;
-        let rows: Vec<LedgerRecord> = self
-            .records
-            .values()
-            .filter(|r| r.ts_ms >= cutoff)
-            .cloned()
-            .collect();
-        let file = LedgerDiskFile {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let rows: Vec<&LedgerRecord> = self.records.values().collect();
+        let file = LedgerDiskFileRef {
             schema_version: 3,
             records: rows,
         };
-        if let Ok(text) = serde_json::to_string(&file) {
-            let _ = write_text_atomic(path, &text);
+        let tmp = path.with_extension("json.tmp");
+        let write_ok = (|| -> std::io::Result<()> {
+            let f = File::create(&tmp)?;
+            let mut writer = BufWriter::with_capacity(64 * 1024, f);
+            serde_json::to_writer(&mut writer, &file).map_err(std::io::Error::other)?;
+            writer.flush()?;
+            drop(writer);
+            let _ = fs::remove_file(path);
+            fs::rename(&tmp, path)?;
+            Ok(())
+        })();
+        if write_ok.is_ok() {
+            self.dirty = false;
+        } else {
+            let _ = fs::remove_file(&tmp);
         }
     }
 
-    pub fn save(&self) {
+    pub fn save(&mut self) {
         self.save_at(Utc::now().timestamp_millis());
+    }
+
+    pub fn flush_if_dirty(&mut self) {
+        if self.dirty {
+            self.save();
+        }
     }
 
     fn compute_window_bounds(now_local: DateTime<Local>) -> (String, i64, i64) {
@@ -467,7 +506,7 @@ impl UsageLedger {
         self.build_snapshot_for_bounds(&date, week_start_ms, month_start_ms)
     }
 
-    pub fn get_snapshot_cached(&mut self) -> LedgerSnapshot {
+    pub fn get_snapshot_cached(&mut self) -> Arc<LedgerSnapshot> {
         let (date, week_start_ms, month_start_ms) = Self::compute_window_bounds(Local::now());
         if let Some((ref key, ref snap)) = self.cached_snapshot {
             if key.0 == self.revision
@@ -475,11 +514,14 @@ impl UsageLedger {
                 && key.2 == week_start_ms
                 && key.3 == month_start_ms
             {
-                return snap.clone();
+                return Arc::clone(snap);
             }
         }
-        let snap = self.build_snapshot_for_bounds(&date, week_start_ms, month_start_ms);
-        self.cached_snapshot = Some(((self.revision, date, week_start_ms, month_start_ms), snap.clone()));
+        let snap = Arc::new(self.build_snapshot_for_bounds(&date, week_start_ms, month_start_ms));
+        self.cached_snapshot = Some((
+            (self.revision, date, week_start_ms, month_start_ms),
+            Arc::clone(&snap),
+        ));
         snap
     }
 }

@@ -117,8 +117,6 @@ body {
   border: 1px solid var(--hud-border);
   border-radius: 10px;
   box-shadow: var(--hud-shadow);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
@@ -572,8 +570,6 @@ body {
   padding: 9px 18px;
   border-radius: 22px;
   background: rgba(251, 253, 255, 0.92);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   color: #2B3440;
   font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Microsoft YaHei UI", system-ui, sans-serif;
   font-size: 13px;
@@ -620,7 +616,6 @@ body {
   justify-content: center;
   cursor: pointer;
   outline: none;
-  filter: drop-shadow(0 4px 10px rgba(10, 26, 56, 0.22));
 }
 
 .spine-motion {
@@ -646,6 +641,23 @@ body {
   width: 100%;
   height: 100%;
   position: relative;
+  filter: drop-shadow(0 4px 10px rgba(10, 26, 56, 0.22));
+}
+
+.spine-player {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  background: none;
+  position: relative;
+}
+
+.spine-player-hidden {
+  display: none !important;
+}
+
+.spine-player-controls {
+  display: none !important;
 }
 
 .spine-container canvas {
@@ -687,8 +699,6 @@ body {
   background: var(--hud-bg);
   border: 1px solid var(--hud-border);
   box-shadow: 0 4px 14px rgba(10, 26, 56, 0.22);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
   z-index: 18;
   transition: transform 0.14s ease, border-color 0.14s ease;
@@ -842,32 +852,6 @@ body {
   border-radius: 50%;
   background: #22C55E;
   box-shadow: 0 0 4px rgba(34, 197, 94, 0.8);
-}
-
-/* ==================== 2D 表情差分立绘渲染层 ==================== */
-.sprite2d-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
-  pointer-events: none;
-  user-select: none;
-  filter: drop-shadow(0 6px 14px rgba(10, 24, 52, 0.25));
-  animation: sprite2dBreath 3.8s ease-in-out infinite;
-  transform-origin: center bottom;
-}
-
-.widget-root[data-reduced-motion="true"] .sprite2d-img {
-  animation: none;
-}
-
-@keyframes sprite2dBreath {
-  0%, 100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-2.5px) scale(1.012);
-  }
 }
 
 #pageToast.clickable {

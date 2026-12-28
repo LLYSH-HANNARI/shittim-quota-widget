@@ -1,13 +1,13 @@
 [package]
 name = "shittim-quota-widget"
-version = "2.2.0"
+version = "2.3.1"
 edition = "2021"
 description = "什亭额度挂件 — Tauri v2 + Rust 轻量透明桌宠（三端只读监控、本机 CDP 额度、二合一守望自启与原地自更新）"
 default-run = "shittim-quota-widget"
 
 [features]
 default = []
-asset-packer = ["dep:image", "dep:webp"]
+asset-packer = ["dep:image"]
 
 [[bin]]
 name = "shittim-quota-widget"
@@ -41,9 +41,8 @@ ureq = { version = "2", features = ["json", "tls"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 zstd = "0.13"
 
-# 仅构建期资产压缩工具使用，主程序不链接
+# 仅构建期图标生成工具使用，主程序不链接
 image = { version = "0.25", default-features = false, features = ["png", "ico"], optional = true }
-webp = { version = "0.3", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
@@ -53,6 +52,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_Security",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Threading",
+  "Win32_UI_HiDpi",
   "Win32_UI_WindowsAndMessaging",
 ] }
 

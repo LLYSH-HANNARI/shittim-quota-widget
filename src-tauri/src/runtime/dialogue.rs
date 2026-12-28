@@ -49,33 +49,16 @@ impl DialogueCatalog {
         Self { specs }
     }
 
+    pub fn get_character_spec_ref(&self, char_id: &str) -> Option<&Value> {
+        self.specs.get(char_id).or_else(|| self.specs.get("arona"))
+    }
+
     pub fn get_character_spec(&self, char_id: &str) -> Value {
         self.specs
             .get(char_id)
             .or_else(|| self.specs.get("arona"))
             .cloned()
             .unwrap_or_else(|| serde_json::json!({ "id": char_id, "scenes": {}, "easterEggs": {}, "stateAnimations": {} }))
-    }
-
-    pub fn get_merged_spec(
-        &self,
-        char_id: &str,
-        spine_overrides: &HashMap<String, String>,
-    ) -> Value {
-        let mut spec = self.get_character_spec(char_id);
-        if !spine_overrides.is_empty() {
-            if let Some(obj) = spec.as_object_mut() {
-                let anims = obj
-                    .entry("stateAnimations".to_string())
-                    .or_insert_with(|| serde_json::json!({}));
-                if let Some(amap) = anims.as_object_mut() {
-                    for (k, v) in spine_overrides {
-                        amap.insert(k.clone(), Value::String(v.clone()));
-                    }
-                }
-            }
-        }
-        spec
     }
 }
 

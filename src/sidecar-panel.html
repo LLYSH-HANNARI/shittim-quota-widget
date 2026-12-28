@@ -183,7 +183,7 @@
   <div class="header">
     <div class="title-row">
       <img class="avatar-dot" id="headerAvatar" src="/assets/logo.png" alt="Arona" />
-      <div class="title"><span data-i18n="app.name">什亭额度挂件</span> <span id="verLabel" style="font-size:11px;opacity:.8;">v2.2.0</span><span class="dev-badge" id="devBadge">DEV</span></div>
+      <div class="title"><span data-i18n="app.name">什亭额度挂件</span> <span id="verLabel" style="font-size:11px;opacity:.8;">v2.3.1</span><span class="dev-badge" id="devBadge">DEV</span></div>
     </div>
     <div class="subtitle" data-i18n="app.subtitle">桌面透明挂件 · 监测 Antigravity / Codex / DeepSeek 用量</div>
     <div class="harness-badges" id="harnessBadges">
@@ -333,24 +333,6 @@
     </div>
 
     <div class="section">
-      <div class="section-label" data-i18n="panel.secRender">角色与渲染</div>
-      <div class="seg-group cols-2" id="renderModeGroup">
-        <button class="seg-btn" data-render="spine" data-i18n="panel.renderSpine">Spine 动态骨骼</button>
-        <button class="seg-btn" data-render="sprite2d" data-i18n="panel.render2d">2D 静态差分</button>
-      </div>
-      <div class="row">
-        <div class="row-info">
-          <div class="row-title" data-i18n="panel.exprTitle">自定义表情素材</div>
-          <div class="row-desc" id="exprPackDesc" data-i18n="panel.exprDescDefault">内置阿罗娜与普拉娜全套表情，放入同名图片即可自动替换</div>
-        </div>
-        <div class="inline-actions">
-          <button class="btn is-off" id="btnOpenExprDir" data-i18n="panel.openDir">打开目录</button>
-          <button class="btn is-off" id="btnReloadExpr" data-i18n="common.refresh">刷新</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="section">
       <div class="section-label" data-i18n="panel.secVoice">台词与语音</div>
       <div class="row row-col">
         <div class="row-info">
@@ -477,7 +459,7 @@
       </div>
       <div class="row">
         <div class="row-info">
-          <div class="row-title"><span data-i18n="panel.curVerLabel">当前版本：</span><span id="curVerText">v2.2.0</span></div>
+          <div class="row-title"><span data-i18n="panel.curVerLabel">当前版本：</span><span id="curVerText">v2.3.1</span></div>
           <div class="row-desc" id="updateDesc">尚未检查更新</div>
         </div>
         <button class="btn" id="btnCheckUpdate" data-i18n="panel.btnCheckUpdate">检查更新</button>
@@ -529,7 +511,6 @@
       let detectedAgyExe = "";
       let shortcutPatch = { patchedCount: 0, patchedPaths: [] };
       let cdpActionHint = "";
-      let exprPacks = null;
       let systemUiLang = "zh";
       let systemDialogueLang = "zh";
       let lastAppliedUiLang = null;
@@ -583,7 +564,12 @@
               ? false
               : isNight;
         document.documentElement.setAttribute("data-theme", effectiveNight ? "night" : "day");
-        $("headerAvatar").src = effectiveNight ? "/assets/plana-avatar.png" : "/assets/logo.png";
+        const nextAvatarSrc = effectiveNight ? "/assets/plana-avatar.png" : "/assets/logo.png";
+        const avatarEl = $("headerAvatar");
+        if (avatarEl && avatarEl.dataset.avatarSrc !== nextAvatarSrc) {
+          avatarEl.dataset.avatarSrc = nextAvatarSrc;
+          avatarEl.src = nextAvatarSrc;
+        }
 
         setToggleBtn("btnEnabled", cfg.enabled !== false);
         setToggleBtn("btnCompactBar", cfg.compactBarVisible !== false);
@@ -634,21 +620,9 @@
         document.querySelectorAll("#themeSourceGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.ts === (cfg.themeSourceMode || "active_harness"));
         });
-        document.querySelectorAll("#renderModeGroup .seg-btn").forEach((b) => {
-          b.classList.toggle("active", b.dataset.render === (cfg.renderMode || "spine"));
-        });
         document.querySelectorAll("#displayModeGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.display === (cfg.displayMode || "host"));
         });
-
-        if (exprPacks) {
-          const ac = exprPacks.arona?.count || 0;
-          const pc = exprPacks.plana?.count || 0;
-          $("exprPackDesc").textContent =
-            ac + pc > 0
-              ? t("panel.exprDescLoaded", { arona: ac, plana: pc })
-              : t("panel.exprDescEmpty");
-        }
         document.querySelectorAll("#dialogueLangGroup .seg-btn").forEach((b) => {
           b.classList.toggle("active", b.dataset.dlang === (cfg.dialogueLang || "auto"));
         });
@@ -744,7 +718,7 @@
           $("input1w").value = cfg.manualWeekly ?? "";
         }
 
-        const ver = updateState.version || "2.2.0";
+        const ver = updateState.version || "2.3.1";
         $("verLabel").textContent = "v" + ver;
         $("curVerText").textContent = "v" + ver;
         $("devBadge").style.display = updateState.isDevMode ? "inline-block" : "none";
@@ -770,7 +744,10 @@
         }
       }
 
+      let lastStateRaw = "";
+
       async function saveConfig(partial) {
+        lastStateRaw = "";
         cfg = Object.assign({}, cfg, partial);
         render();
         try {
@@ -786,11 +763,14 @@
         } catch (_) {}
       }
 
-      async function loadState() {
+      async function loadState(force = false) {
         try {
           const r = await apiFetch("/api/state");
-          const d = await r.json();
+          const rawText = await r.text();
+          if (!force && rawText === lastStateRaw) return;
+          const d = JSON.parse(rawText);
           if (d && d.ok) {
+            lastStateRaw = rawText;
             cfg = d.config || {};
             updateState = d.updateState || {};
             themeInfo = d.theme || {};
@@ -802,7 +782,6 @@
             if (d.shortcutPatch) {
               shortcutPatch = d.shortcutPatch;
             }
-            exprPacks = d.expressionPacks || null;
             systemUiLang = d.systemUiLang || d.systemDialogueLang || "zh";
             systemDialogueLang = d.systemDialogueLang || systemUiLang;
             isNight = Boolean(d.isNight);
@@ -836,23 +815,10 @@
       $("chkTargetCodex").addEventListener("change", saveTargets);
       $("chkTargetDsh").addEventListener("change", saveTargets);
 
-      $("btnOpenExprDir").addEventListener("click", () => {
-        apiFetch("/api/open-expressions", { method: "POST", body: "{}" }).catch(() => {});
-      });
-      $("btnReloadExpr").addEventListener("click", async () => {
-        const r = await apiFetch("/api/reload-expressions", { method: "POST", body: "{}" }).catch(() => null);
-        if (r) {
-          const d = await r.json().catch(() => null);
-          if (d?.expressionPacks) {
-            exprPacks = d.expressionPacks;
-            render();
-          }
-        }
-      });
-
       $("btnVoiceEnabled").addEventListener("click", () => saveConfig({ voiceEnabled: !cfg.voiceEnabled }));
       $("btnCdpQuota").addEventListener("click", () => saveConfig({ cdpQuotaEnabled: cfg.cdpQuotaEnabled === false }));
       $("btnPatchShortcuts").addEventListener("click", async () => {
+        lastStateRaw = "";
         $("btnPatchShortcuts").disabled = true;
         cdpActionHint = t("panel.cdpPatching");
         render();
@@ -870,6 +836,7 @@
         render();
       });
       $("btnRestoreShortcuts").addEventListener("click", async () => {
+        lastStateRaw = "";
         $("btnRestoreShortcuts").disabled = true;
         cdpActionHint = t("panel.cdpRestoring");
         render();
@@ -938,9 +905,6 @@
       document.querySelectorAll("#themeSourceGroup .seg-btn").forEach((b) => {
         b.addEventListener("click", () => saveConfig({ themeSourceMode: b.dataset.ts }));
       });
-      document.querySelectorAll("#renderModeGroup .seg-btn").forEach((b) => {
-        b.addEventListener("click", () => saveConfig({ renderMode: b.dataset.render }));
-      });
       document.querySelectorAll("#displayModeGroup .seg-btn").forEach((b) => {
         b.addEventListener("click", () => saveConfig({ displayMode: b.dataset.display }));
       });
@@ -993,6 +957,7 @@
       });
 
       $("btnAutoUpdate").addEventListener("click", async () => {
+        lastStateRaw = "";
         const next = updateState.autoUpdate === false;
         const r = await apiFetch("/api/update/config", {
           method: "POST",
@@ -1004,6 +969,7 @@
       });
 
       $("btnSaveMirror").addEventListener("click", async () => {
+        lastStateRaw = "";
         const r = await apiFetch("/api/update/config", {
           method: "POST",
           body: JSON.stringify({ mirrorPrefix: $("mirrorInput").value.trim() }),
@@ -1015,6 +981,7 @@
       });
 
       $("btnCheckUpdate").addEventListener("click", async () => {
+        lastStateRaw = "";
         checkingUpdate = true;
         updateHint = t("panel.updateConnecting");
         render();

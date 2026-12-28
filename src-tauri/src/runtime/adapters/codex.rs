@@ -143,13 +143,15 @@ impl CodexAdapter {
         let Ok(entries) = fs::read_dir(dir) else {
             return;
         };
+        let mut subdirs: Vec<(String, PathBuf)> = Vec::new();
         for ent in entries.flatten() {
             let Ok(ft) = ent.file_type() else {
                 continue;
             };
             let path = ent.path();
             if ft.is_dir() {
-                Self::walk_sessions(&path, depth + 1, out);
+                let name = ent.file_name().to_string_lossy().into_owned();
+                subdirs.push((name, path));
             } else if ft.is_file()
                 && path
                     .extension()
@@ -157,7 +159,8 @@ impl CodexAdapter {
                     .map(|e| e.eq_ignore_ascii_case("jsonl"))
                     .unwrap_or(false)
             {
-                if let Ok(meta) = fs::metadata(&path) {
+                // Windows 下 ent.metadata() 直接复用 FindNextFileW 数据，免除额外 GetFileAttributesExW 系统调用
+                if let Ok(meta) = ent.metadata() {
                     let mtime = meta
                         .modified()
                         .ok()
@@ -168,6 +171,41 @@ impl CodexAdapter {
                 }
             }
         }
+        // 按日期目录倒序遍历（最新年/月/日优先），非纯数字目录排在前面确保兜底不遗漏
+        subdirs.sort_by(|(a, _), (b, _)| {
+            let a_num = !a.is_empty() && a.bytes().all(|c| c.is_ascii_digit());
+            let b_num = !b.is_empty() && b.bytes().all(|c| c.is_ascii_digit());
+            match (a_num, b_num) {
+                (false, true) => std::cmp::Ordering::Less,
+                (true, false) => std::cmp::Ordering::Greater,
+                _ => b.cmp(a),
+            }
+        });
+        for (name, sub) in subdirs {
+            let is_num = !name.is_empty() && name.bytes().all(|c| c.is_ascii_digit());
+            if is_num && out.len() >= 64 && depth >= 1 {
+                break;
+            }
+            Self::walk_sessions(&sub, depth + 1, out);
+        }
+    }
+
+    fn tracked_files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
+        let mut list = Vec::with_capacity(self.cursors.len());
+        for path in self.cursors.keys() {
+            if let Ok(meta) = fs::metadata(path) {
+                if meta.is_file() {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    list.push((path.clone(), meta.len(), mtime));
+                }
+            }
+        }
+        list
     }
 
     fn files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
@@ -192,10 +230,20 @@ impl CodexAdapter {
         found
     }
 
+    #[cfg(test)]
     pub fn scan(&mut self) -> Vec<AdapterEvent> {
-        let files = self.files_with_meta();
-        let active: HashSet<PathBuf> = files.iter().map(|(p, _, _)| p.clone()).collect();
-        self.cursors.retain(|k, _| active.contains(k));
+        self.scan_with_discovery(true)
+    }
+
+    pub fn scan_with_discovery(&mut self, full_discovery: bool) -> Vec<AdapterEvent> {
+        let files = if full_discovery || self.cursors.is_empty() || self.explicit_file.is_some() {
+            let discovered = self.files_with_meta();
+            let active: HashSet<PathBuf> = discovered.iter().map(|(p, _, _)| p.clone()).collect();
+            self.cursors.retain(|k, _| active.contains(k));
+            discovered
+        } else {
+            self.tracked_files_with_meta()
+        };
 
         let mut events = Vec::new();
         let mut readable = 0usize;

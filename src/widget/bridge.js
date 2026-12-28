@@ -51,6 +51,7 @@
     refreshLogs: () => invoke("refresh_logs"),
     pickEasterEgg: () => invoke("pick_easter_egg"),
     // Tauri v2 穿透由下方动态交互矩形表 + Rust 30ms GetCursorPos 统一裁决
+    isTauriBridge: true,
     setInteractiveHit: () => {},
     sendCommand: (command, arg) => {
       void invoke("send_command", { command, arg: arg ?? null });
@@ -68,12 +69,18 @@
   // ==================== 动态交互矩形表同步（驱动 Windows 无钩子透明穿透） ====================
   let lastSerialized = "";
   let syncRaf = 0;
+  let cachedInteractiveNodes = [];
+  let cachedStageEl = null;
+  let cachedCompactEl = null;
 
-  function collectVisibleInteractiveRects() {
-    const nodes = document.querySelectorAll(".interactive");
+  function collectHitAndAnchorSinglePass() {
     const rects = [];
-    for (const el of nodes) {
-      if (el.hidden) continue;
+    let stageRect = null;
+    let compactRect = null;
+
+    for (let i = 0; i < cachedInteractiveNodes.length; i += 1) {
+      const el = cachedInteractiveNodes[i];
+      if (!el || el.hidden) continue;
       const cs = window.getComputedStyle(el);
       const isOpeningPopover = el.dataset.open === "true";
       if (
@@ -92,46 +99,41 @@
         width: Math.round(r.width),
         height: Math.round(r.height),
       });
+      if (el === cachedStageEl) stageRect = r;
+      else if (el === cachedCompactEl) compactRect = r;
     }
-    return rects;
-  }
 
-  function collectAnchorRect() {
-    const stage = document.getElementById("stageWrap");
-    if (!stage || stage.hidden) return null;
-    const sr = stage.getBoundingClientRect();
-    if (sr.width <= 1 || sr.height <= 1) return null;
-    let left = sr.left;
-    let top = sr.top;
-    let right = sr.right;
-    let bottom = sr.bottom;
+    if (!stageRect && cachedStageEl && !cachedStageEl.hidden) {
+      const sr = cachedStageEl.getBoundingClientRect();
+      if (sr.width > 1 && sr.height > 1) stageRect = sr;
+    }
 
-    const compact = document.getElementById("compactBar");
-    if (compact && !compact.hidden) {
-      const cs = window.getComputedStyle(compact);
-      if (cs.display !== "none" && cs.visibility !== "hidden") {
-        const cr = compact.getBoundingClientRect();
-        if (cr.width > 1 && cr.height > 1) {
-          left = Math.min(left, cr.left);
-          top = Math.min(top, cr.top);
-          right = Math.max(right, cr.right);
-          bottom = Math.max(bottom, cr.bottom);
-        }
+    let anchor = null;
+    if (stageRect) {
+      let left = stageRect.left;
+      let top = stageRect.top;
+      let right = stageRect.right;
+      let bottom = stageRect.bottom;
+      if (compactRect) {
+        left = Math.min(left, compactRect.left);
+        top = Math.min(top, compactRect.top);
+        right = Math.max(right, compactRect.right);
+        bottom = Math.max(bottom, compactRect.bottom);
       }
+      anchor = {
+        x: Math.round(left),
+        y: Math.round(top),
+        width: Math.round(right - left),
+        height: Math.round(bottom - top),
+      };
     }
 
-    return {
-      x: Math.round(left),
-      y: Math.round(top),
-      width: Math.round(right - left),
-      height: Math.round(bottom - top),
-    };
+    return { rects, anchor };
   }
 
   function pushHitRectsNow() {
     syncRaf = 0;
-    const rects = collectVisibleInteractiveRects();
-    const anchor = collectAnchorRect();
+    const { rects, anchor } = collectHitAndAnchorSinglePass();
     const key = JSON.stringify({ rects, anchor });
     if (key === lastSerialized) return;
     lastSerialized = key;
@@ -147,6 +149,10 @@
     const root = document.getElementById("widgetRoot") || document.body;
     if (!root) return;
 
+    cachedInteractiveNodes = Array.from(document.querySelectorAll(".interactive"));
+    cachedStageEl = document.getElementById("stageWrap");
+    cachedCompactEl = document.getElementById("compactBar");
+
     // 仅观察根节点与可见交互元素自身属性，禁止 subtree 监听 #spineContainer 内部高频 DOM 变更
     const mo = new MutationObserver(schedulePushHitRects);
     const attrOpts = {
@@ -155,8 +161,7 @@
     };
     mo.observe(root, attrOpts);
 
-    const interactiveNodes = document.querySelectorAll(".interactive");
-    interactiveNodes.forEach((el) => {
+    cachedInteractiveNodes.forEach((el) => {
       mo.observe(el, attrOpts);
       el.addEventListener("transitionend", schedulePushHitRects);
       el.addEventListener("transitioncancel", schedulePushHitRects);
@@ -165,14 +170,15 @@
     if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(schedulePushHitRects);
       ro.observe(root);
-      interactiveNodes.forEach((el) => ro.observe(el));
+      cachedInteractiveNodes.forEach((el) => ro.observe(el));
     }
 
     window.addEventListener("resize", schedulePushHitRects);
     window.addEventListener("shittim-layout-changed", schedulePushHitRects);
+    // 保留 15s 低频兜底同步，防范极端 DPI/字体切换竞态
     setInterval(() => {
       if (!document.hidden) pushHitRectsNow();
-    }, 2000);
+    }, 15000);
     schedulePushHitRects();
   }
 

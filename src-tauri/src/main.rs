@@ -10,6 +10,7 @@ mod tests;
 use app_state::{
     clamp_rect_to_work_area_with_anchor, compute_window_dims_logical, default_anchor_rect_logical,
     point_in_any_logical_rect_with_margin, scale_anchor_to_phys, AppCore, LogicalRect,
+    SnapshotPayload, WEBVIEW2_BROWSER_ARGS,
 };
 use clap::Parser;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
@@ -23,11 +24,13 @@ use runtime::paths::{
 use runtime::updater::check_and_stage_update;
 use runtime::watcher::{
     cleanup_old_binary, clear_app_lock, configure_autostart, get_cursor_screen_pos,
-    get_window_rect_win32, is_window_visible_win32, probe_harnesses, run_watch_harnesses,
-    set_click_through_win32, write_app_lock,
+    get_dpi_scale_win32, get_window_rect_win32, is_window_visible_win32, probe_harnesses,
+    run_watch_harnesses, set_click_through_win32, write_app_lock, HarnessProber,
 };
+use serde::Serialize;
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -70,12 +73,12 @@ fn generate_asset_token() -> String {
 // ==================== Tauri Frontend Commands ====================
 
 #[tauri::command]
-fn get_snapshot(core: State<'_, AppCore>) -> Value {
+fn get_snapshot(core: State<'_, AppCore>) -> SnapshotPayload {
     core.build_snapshot()
 }
 
 #[tauri::command]
-fn update_config(app: AppHandle, core: State<'_, AppCore>, partial: Value) -> Value {
+fn update_config(app: AppHandle, core: State<'_, AppCore>, partial: Value) -> SnapshotPayload {
     core.apply_config_update(&app, &partial, true)
 }
 
@@ -96,7 +99,7 @@ fn refresh_logs(app: AppHandle, core: State<'_, AppCore>) -> Value {
     let (agy, codex, dsh) = core.scan_all_adapters(&app);
     let core_c = core.inner().clone();
     let app_c = app.clone();
-    thread::spawn(move || core_c.tick_quota(&app_c));
+    thread::spawn(move || core_c.tick_quota(&app_c, true));
     serde_json::json!({
         "ok": true,
         "files": agy + codex + dsh,
@@ -109,12 +112,17 @@ fn pick_easter_egg(core: State<'_, AppCore>) -> Value {
     let mut st = core.inner.lock().unwrap();
     let theme = core.compute_theme_locked(&mut st);
     let char_id = resolve_active_character(&st.config, theme.is_night);
-    let spec = st.dialogue.get_character_spec(char_id);
     let lang = resolve_effective_dialogue_lang(&st.config, None);
     let running = st.probe.running.clone();
-    match st
+    let empty_fallback = Value::Null;
+    let inner = &mut *st;
+    let spec_ref = inner
+        .dialogue
+        .get_character_spec_ref(char_id)
+        .unwrap_or(&empty_fallback);
+    match inner
         .easter_egg
-        .maybe_pick_manual_line(&running, theme.has_theme_conflict, &spec, lang)
+        .maybe_pick_manual_line(&running, theme.has_theme_conflict, spec_ref, lang)
     {
         Some(egg) => serde_json::to_value(egg).unwrap_or(Value::Null),
         None => Value::Null,
@@ -146,7 +154,7 @@ fn send_command(app: AppHandle, core: State<'_, AppCore>, command: String, _arg:
 
 // ==================== 后台原生守护线程 ====================
 
-/// 30ms 全局光标轮询：同步完成「动态交互矩形自动穿透切换」与「Spine 眼神追踪坐标按需推送」
+/// 32ms 全局光标轮询：直接进程内 GetDpiForWindow（消除 31Hz 跨线程 UI 泵同步）、原子纪元无锁快路径、隐藏态 Condvar(500ms) 低频挂起
 fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
     #[derive(Clone, Copy, PartialEq, Eq)]
     struct HitCheckKey {
@@ -161,30 +169,78 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
         last_ignore_cursor: Option<bool>,
     }
 
+    #[derive(Clone, Copy, Serialize)]
+    struct CursorEvent {
+        x: f64,
+        y: f64,
+    }
+
     thread::spawn(move || {
         let mut last_cursor_emit = Instant::now() - Duration::from_secs(1);
         let mut last_emitted_rel: Option<(f64, f64)> = None;
         let mut last_hit_key: Option<HitCheckKey> = None;
+        let mut last_fast_state: Option<(i32, i32, runtime::watcher::ScreenRect, i32, u64)> = None;
+        let mut last_cursor_pos: Option<(i32, i32)> = None;
+        let mut cursor_moved_at = Instant::now();
+        let mut cached_win: Option<tauri::WebviewWindow> = None;
+        #[cfg(windows)]
+        let mut cached_hwnd: isize = 0;
+
+        let sleep_with_wake = |dur: Duration| {
+            let (lock, cv) = &*core.hit_wake;
+            if let Ok(guard) = lock.lock() {
+                let _ = cv.wait_timeout(guard, dur);
+            } else {
+                thread::sleep(dur);
+            }
+        };
 
         loop {
-            thread::sleep(Duration::from_millis(32));
-            let Some(win) = app.get_webview_window("widget") else {
+            if cached_win.is_none() {
+                cached_win = app.get_webview_window("widget");
+                #[cfg(windows)]
+                if let Some(ref w) = cached_win {
+                    cached_hwnd = w.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+                }
+            }
+            let Some(ref win) = cached_win else {
+                if core.inner.lock().unwrap().quitting {
+                    break;
+                }
+                sleep_with_wake(Duration::from_millis(250));
                 continue;
             };
             #[cfg(windows)]
-            let hwnd = match win.hwnd() {
-                Ok(h) => h.0 as isize,
-                Err(_) => continue,
-            };
-            #[cfg(windows)]
-            if !is_window_visible_win32(hwnd) {
+            if cached_hwnd == 0 {
+                cached_win = None;
+                sleep_with_wake(Duration::from_millis(250));
                 continue;
             }
+
+            #[cfg(windows)]
+            if !is_window_visible_win32(cached_hwnd) {
+                if core.inner.lock().unwrap().quitting {
+                    break;
+                }
+                // 隐藏态严禁无限期挂起，使用 500ms Condvar 兜底，显窗通知瞬间零延迟唤醒
+                sleep_with_wake(Duration::from_millis(500));
+                continue;
+            }
+
             let Some((cx, cy)) = get_cursor_screen_pos() else {
+                sleep_with_wake(Duration::from_millis(64));
                 continue;
             };
+            if last_cursor_pos != Some((cx, cy)) {
+                last_cursor_pos = Some((cx, cy));
+                cursor_moved_at = Instant::now();
+            }
+
             #[cfg(windows)]
-            let Some(win_rect) = get_window_rect_win32(hwnd) else {
+            let Some(win_rect) = get_window_rect_win32(cached_hwnd) else {
+                cached_win = None;
+                cached_hwnd = 0;
+                sleep_with_wake(Duration::from_millis(120));
                 continue;
             };
             #[cfg(not(windows))]
@@ -195,12 +251,34 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
                 height: 620,
             };
 
+            #[cfg(windows)]
+            let dpi = get_dpi_scale_win32(cached_hwnd);
+            #[cfg(not(windows))]
             let dpi = win.scale_factor().unwrap_or(1.0);
             let dpi_key = (dpi * 100.0).round() as i32;
+            let epoch = core.hit_state_epoch.load(Ordering::Acquire);
+            let fast_tuple = (cx, cy, win_rect, dpi_key, epoch);
+
+            // 无锁快路径：鼠标、窗口、DPI 与交互状态纪元均未变化时零 Mutex 争用
+            if last_fast_state == Some(fast_tuple) {
+                let far_from_win = cx < win_rect.x - 160
+                    || cx > win_rect.x + win_rect.width + 160
+                    || cy < win_rect.y - 160
+                    || cy > win_rect.y + win_rect.height + 160;
+                let sleep_ms = if far_from_win && cursor_moved_at.elapsed() >= Duration::from_secs(2)
+                {
+                    64
+                } else {
+                    32
+                };
+                sleep_with_wake(Duration::from_millis(sleep_ms));
+                continue;
+            }
+
             let rel_x = (cx - win_rect.x) as f64 / dpi;
             let rel_y = (cy - win_rect.y) as f64 / dpi;
 
-            let (should_ignore, should_emit_cursor, need_update_ignore) = {
+            let (should_ignore, should_emit_cursor, need_update_ignore, low_power_idle) = {
                 let mut st = core.inner.lock().unwrap();
                 if st.quitting {
                     break;
@@ -253,12 +331,16 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
                         .unwrap_or(true);
                     rel_moved && last_cursor_emit.elapsed() >= Duration::from_millis(55)
                 };
-                (ignore, emit_eye, changed)
+                let idle_ct = st.config.click_through
+                    && !eye_active
+                    && st.drag.is_none()
+                    && !st.context_menu_open;
+                (ignore, emit_eye, changed, idle_ct)
             };
 
             if need_update_ignore {
                 #[cfg(windows)]
-                set_click_through_win32(hwnd, should_ignore);
+                set_click_through_win32(cached_hwnd, should_ignore);
                 #[cfg(not(windows))]
                 let _ = win.set_ignore_cursor_events(should_ignore);
             }
@@ -267,95 +349,175 @@ fn spawn_hit_and_cursor_tracker(app: AppHandle, core: AppCore) {
                 last_emitted_rel = Some((rel_x, rel_y));
                 let _ = win.emit(
                     "shittim-widget:cursor",
-                    serde_json::json!({ "x": rel_x, "y": rel_y }),
+                    CursorEvent { x: rel_x, y: rel_y },
                 );
+                // 若因 55ms 节流尚未发完最新坐标，延迟到下拍再收敛 fast_state
+                last_fast_state = Some(fast_tuple);
+            } else if last_emitted_rel
+                .map(|(lx, ly)| (rel_x - lx).abs() <= 0.5 && (rel_y - ly).abs() <= 0.5)
+                .unwrap_or(true)
+            {
+                last_fast_state = Some(fast_tuple);
+            }
+
+            if low_power_idle {
+                sleep_with_wake(Duration::from_millis(500));
+            } else {
+                let far_from_win = cx < win_rect.x - 160
+                    || cx > win_rect.x + win_rect.width + 160
+                    || cy < win_rect.y - 160
+                    || cy > win_rect.y + win_rect.height + 160;
+                let sleep_ms = if far_from_win && cursor_moved_at.elapsed() >= Duration::from_secs(2)
+                {
+                    64
+                } else {
+                    32
+                };
+                sleep_with_wake(Duration::from_millis(sleep_ms));
             }
         }
     });
 }
 
-/// 同进程 Win32 三端进程/前台窗口监控线程（零子进程管道序列化，600ms 轮询）
+/// 同进程 Win32 三端进程/前台窗口监控线程（600ms 轻量前台快轨 + 3000ms 全量进程慢轨 + 职责拆分脏标记）
 fn spawn_harness_monitor(app: AppHandle, core: AppCore) {
-    thread::spawn(move || loop {
-        let snap = probe_harnesses();
-        let (changed, fg_changed) = {
-            let mut st = core.inner.lock().unwrap();
-            if st.quitting {
-                break;
-            }
-            let raw_changed = snap != st.probe;
-            if raw_changed {
+    thread::spawn(move || {
+        let mut prober = HarnessProber::default();
+        loop {
+            let snap = prober.probe(Duration::from_secs(3));
+            let (need_placement, need_reactions, need_snapshot, agy_just_started) = {
+                let mut st = core.inner.lock().unwrap();
+                if st.quitting {
+                    break;
+                }
+                let running_changed = snap.running != st.probe.running;
+                let raw_fg_changed = snap.foreground_harness != st.probe.foreground_harness;
+                let bounds_changed = snap.foreground_bounds != st.probe.foreground_bounds;
+
                 let had_agy = st.probe.running.iter().any(|h| h == "antigravity");
                 let has_agy = snap.running.iter().any(|h| h == "antigravity");
-                if !had_agy && has_agy {
+                let agy_started = !had_agy && has_agy;
+                if agy_started {
                     st.cached_agy_exe_checked_at = None;
                 }
-                st.probe = snap.clone();
-            }
-
-            let mut debounced_changed = false;
-            if snap.foreground_harness != st.pending_fg {
-                st.pending_fg = snap.foreground_harness.clone();
-                st.pending_fg_since = Some(Instant::now());
-            }
-            if let Some(since) = st.pending_fg_since {
-                if since.elapsed() >= Duration::from_millis(450)
-                    && st.debounced_fg != st.pending_fg
-                {
-                    st.debounced_fg = st.pending_fg.clone();
-                    if let Some(ref fg) = st.debounced_fg {
-                        st.last_focused_harness = Some(fg.clone());
-                    }
-                    debounced_changed = true;
+                if running_changed || raw_fg_changed || bounds_changed {
+                    st.probe = snap.clone();
                 }
+
+                let mut debounced_changed = false;
+                if snap.foreground_harness != st.pending_fg {
+                    st.pending_fg = snap.foreground_harness.clone();
+                    st.pending_fg_since = Some(Instant::now());
+                }
+                if let Some(since) = st.pending_fg_since {
+                    if since.elapsed() >= Duration::from_millis(450)
+                        && st.debounced_fg != st.pending_fg
+                    {
+                        st.debounced_fg = st.pending_fg.clone();
+                        if let Some(ref fg) = st.debounced_fg {
+                            st.last_focused_harness = Some(fg.clone());
+                        }
+                        debounced_changed = true;
+                    }
+                }
+                let sm_expired = st.sm.poll_expiry();
+                let is_host_mode = st.config.display_mode == "host";
+                let auto_exit_pending = st.auto_exit_armed_at.is_some();
+
+                let placement = is_host_mode && (raw_fg_changed || bounds_changed);
+                let reactions = running_changed || debounced_changed || auto_exit_pending;
+                let snapshot = running_changed || debounced_changed || sm_expired;
+                (placement, reactions, snapshot, agy_started)
+            };
+
+            if agy_just_started {
+                core.reset_cdp_backoff();
             }
-            // 同时处理状态机瞬态超时恢复
-            let sm_expired = st.sm.poll_expiry();
-            (raw_changed || sm_expired, debounced_changed)
-        };
+            if need_placement {
+                core.sync_window_placement(&app);
+            }
+            let published_by_egg = if need_reactions {
+                core.evaluate_multi_harness_reactions(&app)
+            } else {
+                false
+            };
+            if need_snapshot && !published_by_egg {
+                core.publish_snapshot(&app);
+            }
 
-        if changed || fg_changed {
-            core.sync_window_placement(&app);
-            core.evaluate_multi_harness_reactions(&app);
-            core.publish_snapshot(&app);
+            thread::sleep(Duration::from_millis(600));
         }
-
-        thread::sleep(Duration::from_millis(600));
     });
 }
 
-/// 三端日志增量扫描 + 本机 CDP 定时刷新 + 后台静默更新检查
+/// 三端日志增量扫描（2.5s 追踪文件快扫 + 8s 固定全目录发现）+ 20s 账本批量落盘 + CDP 退避采样 + Condvar 精准截止唤醒
 fn spawn_data_and_quota_loop(app: AppHandle, core: AppCore) {
     // 1. 立即执行一次首轮扫描与 CDP 采样
     let core_init = core.clone();
     let app_init = app.clone();
     thread::spawn(move || {
-        core_init.scan_all_adapters(&app_init);
-        core_init.tick_quota(&app_init);
+        core_init.scan_all_adapters_mode(&app_init, true);
+        core_init.tick_quota(&app_init, false);
     });
 
-    // 2. 持续扫描循环
+    // 2. 精准截止时间调度循环（彻底替代 400ms 盲等轮询）
     thread::spawn(move || {
-        let mut last_log_scan = Instant::now();
-        let mut last_cdp_tick = Instant::now();
+        let now0 = Instant::now();
+        let mut next_log_scan = now0 + Duration::from_millis(2500);
+        let mut next_full_discovery = now0 + Duration::from_secs(8);
+        let mut next_cdp_tick = now0 + Duration::from_secs(30);
+        let mut next_ledger_flush = now0 + Duration::from_secs(20);
         let mut did_startup_update_check = false;
-        let started_at = Instant::now();
+        let startup_update_due = now0 + Duration::from_secs(12);
 
         loop {
-            thread::sleep(Duration::from_millis(400));
-            if core.inner.lock().unwrap().quitting {
+            let now = Instant::now();
+            let (quitting, step_due) = {
+                let st = core.inner.lock().unwrap();
+                (st.quitting, st.step_refresh_due_at)
+            };
+            if quitting {
                 break;
             }
 
-            if last_log_scan.elapsed() >= Duration::from_millis(2500) {
-                last_log_scan = Instant::now();
-                core.scan_all_adapters(&app);
+            let mut earliest = next_log_scan.min(next_cdp_tick).min(next_ledger_flush);
+            if !did_startup_update_check {
+                earliest = earliest.min(startup_update_due);
+            }
+            if let Some(sd) = step_due {
+                earliest = earliest.min(sd);
+            }
+
+            if earliest > now {
+                let wait_dur = earliest.saturating_duration_since(now);
+                let (lock, cv) = &*core.data_wake;
+                if let Ok(guard) = lock.lock() {
+                    let _ = cv.wait_timeout(guard, wait_dur);
+                } else {
+                    thread::sleep(wait_dur);
+                }
+                continue;
+            }
+
+            let now = Instant::now();
+            if now >= next_log_scan {
+                let do_full = now >= next_full_discovery;
+                if do_full {
+                    next_full_discovery = now + Duration::from_secs(8);
+                }
+                next_log_scan = now + Duration::from_millis(2500);
+                core.scan_all_adapters_mode(&app, do_full);
+            }
+
+            if now >= next_ledger_flush {
+                next_ledger_flush = now + Duration::from_secs(20);
+                core.flush_ledger_if_dirty();
             }
 
             let step_refresh_ready = {
                 let mut st = core.inner.lock().unwrap();
                 if let Some(due) = st.step_refresh_due_at {
-                    if Instant::now() >= due {
+                    if now >= due {
                         st.step_refresh_due_at = None;
                         true
                     } else {
@@ -366,13 +528,13 @@ fn spawn_data_and_quota_loop(app: AppHandle, core: AppCore) {
                 }
             };
 
-            if step_refresh_ready || last_cdp_tick.elapsed() >= Duration::from_secs(30) {
-                last_cdp_tick = Instant::now();
-                core.tick_quota(&app);
+            if step_refresh_ready || now >= next_cdp_tick {
+                next_cdp_tick = now + Duration::from_secs(30);
+                core.tick_quota(&app, step_refresh_ready);
             }
 
             // 启动 12 秒后静默检查一次更新（遵循节流间隔）
-            if !did_startup_update_check && started_at.elapsed() >= Duration::from_secs(12) {
+            if !did_startup_update_check && now >= startup_update_due {
                 did_startup_update_check = true;
                 let res = check_and_stage_update(
                     core.resources.is_portable,
@@ -390,7 +552,7 @@ fn spawn_data_and_quota_loop(app: AppHandle, core: AppCore) {
     });
 }
 
-/// 文件系统热监听（自身 config.json、三端主题配置含 cordis.patch.yml、外部 expressions 目录）
+/// 文件系统热监听（自身 config.json 与三端主题配置含 cordis.patch.yml）
 fn spawn_file_watchers(app: AppHandle, core: AppCore) {
     thread::spawn(move || {
         let (tx, rx) = mpsc::channel::<notify::Result<Event>>();
@@ -421,10 +583,6 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
                 dsh_desktop_watched = true;
             }
         }
-        let init_expr_base = core.inner.lock().unwrap().expressions_base_dir.clone();
-        if init_expr_base.exists() {
-            let _ = watcher.watch(&init_expr_base, RecursiveMode::Recursive);
-        }
 
         let mut last_trigger = Instant::now() - Duration::from_secs(10);
         while let Ok(res) = rx.recv() {
@@ -445,8 +603,6 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
             }
             let mut hit_config = false;
             let mut hit_theme = false;
-            let mut hit_expr = false;
-            let expr_base = core.inner.lock().unwrap().expressions_base_dir.clone();
 
             for path in &event.paths {
                 let name = path
@@ -465,12 +621,10 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
                         | "cordis.patch.yml"
                 ) {
                     hit_theme = true;
-                } else if path.starts_with(&expr_base) {
-                    hit_expr = true;
                 }
             }
 
-            if !hit_config && !hit_theme && !hit_expr {
+            if !hit_config && !hit_theme {
                 continue;
             }
             last_trigger = Instant::now();
@@ -485,10 +639,7 @@ fn spawn_file_watchers(app: AppHandle, core: AppCore) {
                     }
                 }
             }
-            if hit_expr {
-                core.reload_expression_packs();
-                core.publish_snapshot(&app);
-            } else if hit_theme {
+            if hit_theme {
                 core.evaluate_multi_harness_reactions(&app);
                 core.publish_snapshot(&app);
             }
@@ -582,6 +733,7 @@ fn main() {
             let widget_win =
                 WebviewWindowBuilder::new(app, "widget", WebviewUrl::External(widget_url))
                     .title("SHITTIM CHEST // 额度挂件")
+                    .additional_browser_args(WEBVIEW2_BROWSER_ARGS)
                     .inner_size(lw as f64, lh as f64)
                     .position(init_rect.x as f64, init_rect.y as f64)
                     .transparent(true)
@@ -617,8 +769,11 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("构建 Tauri 应用失败");
 
-    app.run(|_app_handle, event| {
+    app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
+            if let Some(core) = app_handle.try_state::<AppCore>() {
+                core.mark_quitting_and_flush();
+            }
             clear_app_lock();
         }
     });

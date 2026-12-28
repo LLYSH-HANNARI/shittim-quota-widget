@@ -1,5 +1,5 @@
 use crate::runtime::adapters::antigravity::AntigravityAdapter;
-use crate::runtime::adapters::codex::CodexAdapter;
+use crate::runtime::adapters::codex::{CodexAdapter, CodexQuotaSnapshot};
 use crate::runtime::adapters::deepseek::DeepSeekAdapter;
 use crate::runtime::adapters::{AdapterEvent, StepNotifyPayload};
 use crate::runtime::cdp_quota::detect_antigravity_executable;
@@ -8,17 +8,13 @@ use crate::runtime::config::{
     resolve_effective_ui_lang, resolve_system_dialogue_lang, write_config_file, WidgetConfig,
 };
 use crate::runtime::dialogue::{DialogueCatalog, EasterEggPayload, MultiHarnessEasterEgg};
-use crate::runtime::expression_pack::{
-    ensure_expressions_scaffold, load_all_expression_packs, resolve_expressions_base_dir,
-    AllExpressionPacks,
-};
 use crate::runtime::i18n::UiLang;
-use crate::runtime::ledger::UsageLedger;
+use crate::runtime::ledger::{LedgerSnapshot, UsageLedger};
 use crate::runtime::paths::{
     antigravity_app_data_dir, codex_dir, dsh_dir, ResolvedResources, APP_VERSION,
 };
 use crate::runtime::quota_adapter::{
-    compute_budget_remaining_percent, HybridQuotaAdapter, ManualRefreshResult,
+    compute_budget_remaining_percent, HybridQuotaAdapter, ManualRefreshResult, QuotaWindowSnapshot,
 };
 use crate::runtime::state_machine::WidgetStateMachine;
 use crate::runtime::theme::{
@@ -27,16 +23,21 @@ use crate::runtime::theme::{
 };
 use crate::runtime::updater::{read_update_state, UpdateState};
 use crate::runtime::watcher::{
-    get_cursor_screen_pos, get_window_rect_win32, get_work_area_nearest, hide_window_win32,
-    is_window_foreground_win32, is_window_visible_win32, probe_harnesses, set_click_through_win32,
-    set_window_bounds_no_activate, HarnessProbeSnapshot, ScreenRect, WindowBounds,
+    get_cursor_screen_pos, get_dpi_scale_win32, get_window_rect_win32, get_work_area_nearest,
+    hide_window_win32, is_window_foreground_win32, is_window_visible_win32, probe_harnesses,
+    set_click_through_win32, set_window_bounds_no_activate, HarnessProbeSnapshot, ScreenRect,
+    WindowBounds,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
+
+/// WebView2 安全精简启动参数（widget 窗与 settings 窗必须逐字节一致，严禁设过低 V8 堆上限或禁用 GPU）
+pub const WEBVIEW2_BROWSER_ARGS: &str = "--disable-background-networking --disable-component-update --disable-features=Translate,OptimizationHints,MediaRouter,BackForwardCache,msSmartScreenProtection";
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct LogicalRect {
@@ -73,19 +74,58 @@ pub struct DragSession {
     pub moved: bool,
 }
 
+pub struct AdaptersState {
+    pub agy_adapter: AntigravityAdapter,
+    pub codex_adapter: CodexAdapter,
+    pub dsh_adapter: DeepSeekAdapter,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessSummaryPayload {
+    pub running: Vec<String>,
+    pub foreground: Option<String>,
+    pub active: String,
+    pub has_theme_conflict: bool,
+}
+
+/// 强类型全量快照载荷：使用 Arc 零克隆共享 40KB+ 静态台词树与缓存账本，避免 serde_json::json! 二次 DOM 序列化
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotPayload {
+    pub version: &'static str,
+    pub standalone: bool,
+    pub runtime_engine: &'static str,
+    pub is_portable: bool,
+    pub asset_token: String,
+    pub config: WidgetConfig,
+    pub ui_lang: &'static str,
+    pub system_ui_lang: &'static str,
+    pub dialogue_lang: &'static str,
+    pub system_dialogue_lang: &'static str,
+    pub theme: ResolvedTheme,
+    pub state: String,
+    pub persistent_state: String,
+    pub character_spec: Arc<Value>,
+    pub quota_windows: QuotaWindowSnapshot,
+    pub codex_quota: CodexQuotaSnapshot,
+    pub harnesses: HarnessSummaryPayload,
+    pub update_state: UpdateState,
+    pub ledger: Arc<LedgerSnapshot>,
+    pub placement: Option<PlacementMetrics>,
+}
+
 pub struct InnerState {
     pub config: WidgetConfig,
     pub last_config_json: String,
     pub sm: WidgetStateMachine,
     pub ledger: UsageLedger,
-    pub agy_adapter: AntigravityAdapter,
-    pub codex_adapter: CodexAdapter,
-    pub dsh_adapter: DeepSeekAdapter,
+    pub codex_quota: CodexQuotaSnapshot,
     pub quota_adapter: HybridQuotaAdapter,
+    pub cdp_backoff_secs: u64,
+    pub cdp_next_retry_at: Option<Instant>,
     pub dialogue: DialogueCatalog,
     pub easter_egg: MultiHarnessEasterEgg,
-    pub expression_packs: AllExpressionPacks,
-    pub expressions_base_dir: PathBuf,
     pub probe: HarnessProbeSnapshot,
     pub debounced_fg: Option<String>,
     pub pending_fg: Option<String>,
@@ -101,8 +141,8 @@ pub struct InnerState {
     pub last_placement: Option<PlacementMetrics>,
     pub last_ignore_cursor: Option<bool>,
     pub theme_cache: Option<CachedHarnessThemes>,
-    pub merged_spec_arona: Value,
-    pub merged_spec_plana: Value,
+    pub spec_arona: Arc<Value>,
+    pub spec_plana: Arc<Value>,
     pub cached_agy_exe: Option<PathBuf>,
     pub cached_agy_exe_checked_at: Option<Instant>,
     pub had_running_target_harness: bool,
@@ -115,6 +155,10 @@ pub struct InnerState {
 #[derive(Clone)]
 pub struct AppCore {
     pub inner: Arc<Mutex<InnerState>>,
+    pub adapters: Arc<Mutex<AdaptersState>>,
+    pub hit_state_epoch: Arc<AtomicU64>,
+    pub hit_wake: Arc<(Mutex<u64>, Condvar)>,
+    pub data_wake: Arc<(Mutex<u64>, Condvar)>,
     pub user_data_dir: PathBuf,
     pub config_path: PathBuf,
     pub resources: ResolvedResources,
@@ -377,21 +421,13 @@ impl AppCore {
         let config = read_config_file(&config_path);
         let last_config_json = serde_json::to_string(&config).unwrap_or_default();
 
-        let expressions_base_dir =
-            resolve_expressions_base_dir(&user_data_dir, &config.expression_pack_dir);
-        ensure_expressions_scaffold(&expressions_base_dir);
-        let expression_packs =
-            load_all_expression_packs(&expressions_base_dir, Some(&resources.assets_dir));
-
         let ledger = UsageLedger::new(Some(user_data_dir.join("usage-ledger.json")));
         let agy_adapter = AntigravityAdapter::new(antigravity_app_data_dir(), None);
         let codex_adapter = CodexAdapter::new(codex_dir(), None);
         let dsh_adapter = DeepSeekAdapter::new(dsh_dir(), None);
         let dialogue = DialogueCatalog::load_from_file(&resources.dialogue_json);
-        let merged_spec_arona =
-            dialogue.get_merged_spec("arona", &expression_packs.arona.spine_overrides);
-        let merged_spec_plana =
-            dialogue.get_merged_spec("plana", &expression_packs.plana.spine_overrides);
+        let spec_arona = Arc::new(dialogue.get_character_spec("arona"));
+        let spec_plana = Arc::new(dialogue.get_character_spec("plana"));
 
         // 启动时同步执行一次轻量化进程与前台探测（~2ms），杜绝首帧因空状态闪现错误主题角色
         let init_probe = probe_harnesses();
@@ -404,19 +440,23 @@ impl AppCore {
             .foreground_bounds
             .filter(|fb| !fb.minimized && fb.width >= 320 && fb.height >= 240);
 
+        let adapters = AdaptersState {
+            agy_adapter,
+            codex_adapter,
+            dsh_adapter,
+        };
+
         let inner = InnerState {
             config,
             last_config_json,
             sm: WidgetStateMachine::default(),
             ledger,
-            agy_adapter,
-            codex_adapter,
-            dsh_adapter,
+            codex_quota: CodexQuotaSnapshot::default(),
             quota_adapter: HybridQuotaAdapter::default(),
+            cdp_backoff_secs: 0,
+            cdp_next_retry_at: None,
             dialogue,
             easter_egg: MultiHarnessEasterEgg::default(),
-            expression_packs,
-            expressions_base_dir,
             probe: init_probe,
             debounced_fg: init_fg.clone(),
             pending_fg: init_fg.clone(),
@@ -432,8 +472,8 @@ impl AppCore {
             last_placement: None,
             last_ignore_cursor: None,
             theme_cache: None,
-            merged_spec_arona,
-            merged_spec_plana,
+            spec_arona,
+            spec_plana,
             cached_agy_exe: None,
             cached_agy_exe_checked_at: None,
             had_running_target_harness: false,
@@ -445,11 +485,56 @@ impl AppCore {
 
         Self {
             inner: Arc::new(Mutex::new(inner)),
+            adapters: Arc::new(Mutex::new(adapters)),
+            hit_state_epoch: Arc::new(AtomicU64::new(1)),
+            hit_wake: Arc::new((Mutex::new(0), Condvar::new())),
+            data_wake: Arc::new((Mutex::new(0), Condvar::new())),
             user_data_dir,
             config_path,
             resources,
             asset_token,
         }
+    }
+
+    pub fn notify_hit_tracker(&self) {
+        self.hit_state_epoch.fetch_add(1, Ordering::Release);
+        let (lock, cv) = &*self.hit_wake;
+        if let Ok(mut seq) = lock.lock() {
+            *seq = seq.wrapping_add(1);
+            cv.notify_all();
+        }
+    }
+
+    pub fn notify_data_loop(&self) {
+        let (lock, cv) = &*self.data_wake;
+        if let Ok(mut seq) = lock.lock() {
+            *seq = seq.wrapping_add(1);
+            cv.notify_all();
+        }
+    }
+
+    pub fn reset_cdp_backoff(&self) {
+        {
+            let mut st = self.inner.lock().unwrap();
+            st.cdp_backoff_secs = 0;
+            st.cdp_next_retry_at = None;
+        }
+        self.notify_data_loop();
+    }
+
+    pub fn flush_ledger_if_dirty(&self) {
+        let mut st = self.inner.lock().unwrap();
+        st.ledger.flush_if_dirty();
+    }
+
+    pub fn mark_quitting_and_flush(&self) {
+        {
+            let mut st = self.inner.lock().unwrap();
+            st.quitting = true;
+            st.ledger.flush_if_dirty();
+        }
+        self.notify_hit_tracker();
+        self.notify_data_loop();
     }
 
     pub fn compute_theme_locked(&self, st: &mut InnerState) -> ResolvedTheme {
@@ -542,8 +627,8 @@ impl AppCore {
 
         let mut vals: Vec<Option<f64>> = vec![
             compute_budget_remaining_percent(agy_today, st.config.agy_daily_token_budget),
-            st.codex_adapter.quota_snapshot.five_hour,
-            st.codex_adapter.quota_snapshot.weekly,
+            st.codex_quota.five_hour,
+            st.codex_quota.weekly,
             compute_budget_remaining_percent(codex_today, st.config.codex_daily_token_budget),
         ];
         if st.config.manual_quota_enabled {
@@ -567,19 +652,14 @@ impl AppCore {
         UiLang::from_code(resolve_effective_ui_lang(&st.config, None))
     }
 
-    pub fn build_snapshot(&self) -> Value {
+    pub fn build_snapshot(&self) -> SnapshotPayload {
         let mut st = self.inner.lock().unwrap();
         let theme = self.compute_theme_locked(&mut st);
         let char_id = resolve_active_character(&st.config, theme.is_night);
-        let char_pack = if char_id == "plana" {
-            st.expression_packs.plana.clone()
+        let char_spec = if char_id == "plana" {
+            Arc::clone(&st.spec_plana)
         } else {
-            st.expression_packs.arona.clone()
-        };
-        let merged_spec = if char_id == "plana" {
-            st.merged_spec_plana.clone()
-        } else {
-            st.merged_spec_arona.clone()
+            Arc::clone(&st.spec_arona)
         };
         let active_harness = self.resolve_active_harness_locked(&mut st);
         let current_state = st.sm.current_state();
@@ -590,34 +670,33 @@ impl AppCore {
         let system_lang = resolve_system_dialogue_lang(None);
         let ledger_snap = st.ledger.get_snapshot_cached();
 
-        serde_json::json!({
-            "version": APP_VERSION,
-            "standalone": true,
-            "runtimeEngine": "tauri-rust",
-            "isPortable": self.resources.is_portable,
-            "assetToken": self.asset_token,
-            "config": st.config,
-            "uiLang": ui_lang,
-            "systemUiLang": system_lang,
-            "dialogueLang": dialogue_lang,
-            "systemDialogueLang": system_lang,
-            "theme": theme,
-            "state": current_state,
-            "persistentState": persistent_state,
-            "characterSpec": merged_spec,
-            "expressionPack": char_pack,
-            "quotaWindows": st.quota_adapter.snapshot,
-            "codexQuota": st.codex_adapter.quota_snapshot,
-            "harnesses": {
-                "running": st.probe.running,
-                "foreground": st.debounced_fg,
-                "active": active_harness,
-                "hasThemeConflict": theme.has_theme_conflict,
+        SnapshotPayload {
+            version: APP_VERSION,
+            standalone: true,
+            runtime_engine: "tauri-rust",
+            is_portable: self.resources.is_portable,
+            asset_token: self.asset_token.clone(),
+            config: st.config.clone(),
+            ui_lang,
+            system_ui_lang: system_lang,
+            dialogue_lang,
+            system_dialogue_lang: system_lang,
+            harnesses: HarnessSummaryPayload {
+                running: st.probe.running.clone(),
+                foreground: st.debounced_fg.clone(),
+                active: active_harness,
+                has_theme_conflict: theme.has_theme_conflict,
             },
-            "updateState": update_state,
-            "ledger": ledger_snap,
-            "placement": st.last_placement,
-        })
+            theme,
+            state: current_state,
+            persistent_state,
+            character_spec: char_spec,
+            quota_windows: st.quota_adapter.snapshot.clone(),
+            codex_quota: st.codex_quota.clone(),
+            update_state,
+            ledger: ledger_snap,
+            placement: st.last_placement.clone(),
+        }
     }
 
     pub fn publish_snapshot(&self, app: &AppHandle) {
@@ -627,38 +706,45 @@ impl AppCore {
         }
     }
 
-    pub fn reload_expression_packs(&self) {
-        let mut st = self.inner.lock().unwrap();
-        st.expressions_base_dir =
-            resolve_expressions_base_dir(&self.user_data_dir, &st.config.expression_pack_dir);
-        ensure_expressions_scaffold(&st.expressions_base_dir);
-        st.expression_packs =
-            load_all_expression_packs(&st.expressions_base_dir, Some(&self.resources.assets_dir));
-        st.merged_spec_arona = st
-            .dialogue
-            .get_merged_spec("arona", &st.expression_packs.arona.spine_overrides);
-        st.merged_spec_plana = st
-            .dialogue
-            .get_merged_spec("plana", &st.expression_packs.plana.spine_overrides);
+    /// 扫描三端本机只读日志（在全局 inner 锁外执行全部磁盘遍历/解压/解析，杜绝阻塞拖拽与穿透）
+    pub fn scan_all_adapters(&self, app: &AppHandle) -> (usize, usize, usize) {
+        self.scan_all_adapters_mode(app, true)
     }
 
-    /// 扫描三端本机只读日志，返回是否产生新状态/需要刷新快照以及需推送的实时步骤
-    pub fn scan_all_adapters(&self, app: &AppHandle) -> (usize, usize, usize) {
+    pub fn scan_all_adapters_mode(
+        &self,
+        app: &AppHandle,
+        full_discovery: bool,
+    ) -> (usize, usize, usize) {
+        let (all_events, counts, codex_quota_latest) = {
+            let mut ad = self.adapters.lock().unwrap();
+            let mut events = Vec::new();
+            events.extend(ad.agy_adapter.scan_with_discovery(full_discovery));
+            events.extend(ad.codex_adapter.scan_with_discovery(full_discovery));
+            events.extend(ad.dsh_adapter.scan_with_discovery(full_discovery));
+            let c = (
+                ad.agy_adapter.last_file_count,
+                ad.codex_adapter.last_file_count,
+                ad.dsh_adapter.last_file_count,
+            );
+            let cq = ad.codex_adapter.quota_snapshot.clone();
+            (events, c, cq)
+        };
+
         let mut live_steps: Vec<StepNotifyPayload> = Vec::new();
         let mut changed = false;
-        let counts;
+        let mut wake_data = false;
 
         {
             let mut st = self.inner.lock().unwrap();
-            let mut all_events = Vec::new();
-            all_events.extend(st.agy_adapter.scan());
-            all_events.extend(st.codex_adapter.scan());
-            all_events.extend(st.dsh_adapter.scan());
-            counts = (
-                st.agy_adapter.last_file_count,
-                st.codex_adapter.last_file_count,
-                st.dsh_adapter.last_file_count,
-            );
+            if st.codex_quota.five_hour != codex_quota_latest.five_hour
+                || st.codex_quota.weekly != codex_quota_latest.weekly
+                || st.codex_quota.fetched_at != codex_quota_latest.fetched_at
+            {
+                st.codex_quota = codex_quota_latest;
+                self.sync_quota_warning_locked(&mut st);
+                changed = true;
+            }
 
             let mut recorded_any = false;
             let mut had_live_agy_step = false;
@@ -712,14 +798,18 @@ impl AppCore {
             }
 
             if recorded_any {
-                st.ledger.save();
+                // 仅更新内存脏标记与告警状态，由 20s 周期防抖与退出钩子批量原子落盘，消除每步重写数 MB SSD 写放大
                 self.sync_quota_warning_locked(&mut st);
             }
             if had_live_agy_step && st.config.cdp_quota_enabled {
                 st.step_refresh_due_at = Some(Instant::now() + Duration::from_millis(1200));
+                wake_data = true;
             }
         }
 
+        if wake_data {
+            self.notify_data_loop();
+        }
         if let Some(win) = app.get_webview_window("widget") {
             for s in live_steps {
                 let _ = win.emit("shittim-widget:step", s);
@@ -731,26 +821,76 @@ impl AppCore {
         counts
     }
 
-    pub fn tick_quota(&self, app: &AppHandle) {
-        let (enabled, port, prev_quota, prev_persistent) = {
+    pub fn tick_quota(&self, app: &AppHandle, force: bool) {
+        let (enabled, port, agy_running, prev_quota, prev_persistent, skip_by_backoff) = {
             let st = self.inner.lock().unwrap();
+            let running = st.probe.running.iter().any(|h| h == "antigravity");
+            let skip = !force
+                && st
+                    .cdp_next_retry_at
+                    .map(|due| Instant::now() < due)
+                    .unwrap_or(false);
             (
                 st.config.cdp_quota_enabled,
                 st.config.cdp_port,
+                running,
                 st.quota_adapter.snapshot.clone(),
                 st.sm.persistent_state().to_string(),
+                skip,
             )
         };
+
+        // Antigravity 未运行时跳过 TCP 探测；若此前在线则先优雅关闭旧连接并切回 offline/cached 状态
+        if enabled && !agy_running && !force {
+            if !prev_quota.online {
+                return;
+            }
+            let mut reader_adapter = HybridQuotaAdapter::default();
+            {
+                let mut st = self.inner.lock().unwrap();
+                std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+            }
+            let _ = reader_adapter.mark_offline();
+            let changed = {
+                let mut st = self.inner.lock().unwrap();
+                std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+                self.sync_quota_warning_locked(&mut st);
+                !prev_quota.same_business_state(&st.quota_adapter.snapshot)
+                    || prev_persistent != st.sm.persistent_state()
+            };
+            if changed {
+                self.publish_snapshot(app);
+            }
+            return;
+        }
+
+        if enabled && skip_by_backoff {
+            return;
+        }
+
         let mut reader_adapter = HybridQuotaAdapter::default();
         // 仅在持锁外执行网络/WS IO 阻塞调用，避免卡住 GUI 命令线程
         {
             let mut st = self.inner.lock().unwrap();
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
         }
-        let _ = reader_adapter.tick(enabled, port);
+        let next_snap = reader_adapter.tick(enabled, port);
         let changed = {
             let mut st = self.inner.lock().unwrap();
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+            if !enabled || next_snap.online {
+                st.cdp_backoff_secs = 0;
+                st.cdp_next_retry_at = None;
+            } else {
+                let next_secs = match st.cdp_backoff_secs {
+                    0 => 30,
+                    30 => 60,
+                    60 => 120,
+                    _ => 300,
+                };
+                st.cdp_backoff_secs = next_secs;
+                st.cdp_next_retry_at = Some(Instant::now() + Duration::from_secs(next_secs));
+            }
             self.sync_quota_warning_locked(&mut st);
             !prev_quota.same_business_state(&st.quota_adapter.snapshot)
                 || prev_persistent != st.sm.persistent_state()
@@ -761,7 +901,8 @@ impl AppCore {
     }
 
     pub fn manual_refresh_quota(&self, app: &AppHandle) -> ManualRefreshResult {
-        self.scan_all_adapters(app);
+        self.reset_cdp_backoff();
+        self.scan_all_adapters_mode(app, true);
         let (enabled, port) = {
             let st = self.inner.lock().unwrap();
             (st.config.cdp_quota_enabled, st.config.cdp_port)
@@ -776,13 +917,18 @@ impl AppCore {
         {
             let mut st = self.inner.lock().unwrap();
             std::mem::swap(&mut st.quota_adapter, &mut reader_adapter);
+            if st.quota_adapter.snapshot.online {
+                st.cdp_backoff_secs = 0;
+                st.cdp_next_retry_at = None;
+            }
             self.sync_quota_warning_locked(&mut st);
         }
         self.publish_snapshot(app);
         res
     }
 
-    pub fn evaluate_multi_harness_reactions(&self, app: &AppHandle) {
+    /// 返回值表示内部是否已触发并推送了彩蛋快照（供调用方避免重复发双倍快照）
+    pub fn evaluate_multi_harness_reactions(&self, app: &AppHandle) -> bool {
         let egg_opt: Option<EasterEggPayload>;
         let should_quit: bool;
 
@@ -790,17 +936,23 @@ impl AppCore {
             let mut st = self.inner.lock().unwrap();
             let theme = self.compute_theme_locked(&mut st);
             let char_id = resolve_active_character(&st.config, theme.is_night);
-            let spec = st.dialogue.get_character_spec(char_id);
             let lang = resolve_effective_dialogue_lang(&st.config, None);
             let now_ms = chrono::Utc::now().timestamp_millis() as u64;
             let running = st.probe.running.clone();
             let egg_enabled = st.config.easter_egg_enabled;
             let egg_cooldown = st.config.easter_egg_cooldown_ms;
 
-            egg_opt = st.easter_egg.evaluate(
+            // 直接借用台词树 &Value（通过拆借 MutexGuard 共享不交字段），彻底消除每拍 40KB+ 深克隆
+            let empty_fallback = Value::Null;
+            let inner = &mut *st;
+            let spec_ref = inner
+                .dialogue
+                .get_character_spec_ref(char_id)
+                .unwrap_or(&empty_fallback);
+            egg_opt = inner.easter_egg.evaluate(
                 &running,
                 theme.has_theme_conflict,
-                &spec,
+                spec_ref,
                 lang,
                 egg_enabled,
                 egg_cooldown,
@@ -837,20 +989,20 @@ impl AppCore {
             };
         }
 
+        let mut published = false;
         if let Some(egg) = egg_opt {
             if let Some(win) = app.get_webview_window("widget") {
                 let _ = win.emit("shittim-widget:easter-egg", egg);
             }
             self.publish_snapshot(app);
+            published = true;
         }
 
         if should_quit {
-            {
-                let mut st = self.inner.lock().unwrap();
-                st.quitting = true;
-            }
+            self.mark_quitting_and_flush();
             app.exit(0);
         }
+        published
     }
 
     pub fn sync_window_placement(&self, app: &AppHandle) {
@@ -871,6 +1023,9 @@ impl AppCore {
         #[cfg(not(windows))]
         let settings_focused = false;
 
+        #[cfg(windows)]
+        let dpi_scale = get_dpi_scale_win32(hwnd);
+        #[cfg(not(windows))]
         let dpi_scale = win.scale_factor().unwrap_or(1.0);
         let mut st = self.inner.lock().unwrap();
         if st.drag.is_some() {
@@ -881,6 +1036,8 @@ impl AppCore {
             #[cfg(windows)]
             if is_window_visible_win32(hwnd) {
                 hide_window_win32(hwnd);
+                drop(st);
+                self.notify_hit_tracker();
             }
             return;
         }
@@ -941,6 +1098,9 @@ impl AppCore {
                         true,
                         true,
                     );
+                    if !visible {
+                        self.notify_hit_tracker();
+                    }
                 }
             }
             Some(target)
@@ -980,6 +1140,9 @@ impl AppCore {
                         always_top,
                         true,
                     );
+                    if !visible {
+                        self.notify_hit_tracker();
+                    }
                 }
             }
             Some(placed)
@@ -1046,6 +1209,7 @@ impl AppCore {
                 }
             }
         }
+        self.notify_hit_tracker();
         if anchor_changed && !is_dragging {
             self.sync_window_placement(app);
         }
@@ -1081,10 +1245,14 @@ impl AppCore {
         }
     }
 
-    pub fn apply_config_update(&self, app: &AppHandle, partial: &Value, persist: bool) -> Value {
+    pub fn apply_config_update(
+        &self,
+        app: &AppHandle,
+        partial: &Value,
+        persist: bool,
+    ) -> SnapshotPayload {
         let prev_cdp_enabled;
         let prev_cdp_port;
-        let prev_pack_dir;
         let prev_display_mode;
         let prev_ui_lang;
         let shortcuts_changed;
@@ -1093,7 +1261,6 @@ impl AppCore {
             let mut st = self.inner.lock().unwrap();
             prev_cdp_enabled = st.config.cdp_quota_enabled;
             prev_cdp_port = st.config.cdp_port;
-            prev_pack_dir = st.config.expression_pack_dir.clone();
             prev_display_mode = st.config.display_mode.clone();
             prev_ui_lang = resolve_effective_ui_lang(&st.config, None);
             let prev_recall = st.config.recall_shortcut.clone();
@@ -1125,8 +1292,7 @@ impl AppCore {
 
             let next = merge_config(&st.config, &patch);
             let layout_changed = next.scale != st.config.scale
-                || next.compact_bar_visible != st.config.compact_bar_visible
-                || next.render_mode != st.config.render_mode;
+                || next.compact_bar_visible != st.config.compact_bar_visible;
             if layout_changed {
                 st.anchor_rect = None;
             }
@@ -1140,34 +1306,32 @@ impl AppCore {
             self.sync_quota_warning_locked(&mut st);
         }
 
-        let (pack_changed, cdp_changed, ui_lang_changed) = {
+        let (cdp_changed, ui_lang_changed) = {
             let st = self.inner.lock().unwrap();
             (
-                st.config.expression_pack_dir != prev_pack_dir,
                 st.config.cdp_quota_enabled != prev_cdp_enabled || st.config.cdp_port != prev_cdp_port,
                 resolve_effective_ui_lang(&st.config, None) != prev_ui_lang,
             )
         };
 
-        if pack_changed {
-            self.reload_expression_packs();
-        }
         if shortcuts_changed {
             crate::menus::register_global_shortcuts(app, self);
         }
         if ui_lang_changed {
             crate::menus::refresh_system_tray(app, self);
         }
+        self.notify_hit_tracker();
         self.sync_window_placement(app);
         let snap = self.build_snapshot();
         if let Some(win) = app.get_webview_window("widget") {
-            let _ = win.emit("shittim-widget:snapshot", snap.clone());
+            let _ = win.emit("shittim-widget:snapshot", &snap);
         }
 
         if cdp_changed {
+            self.reset_cdp_backoff();
             let core_clone = self.clone();
             let app_clone = app.clone();
-            std::thread::spawn(move || core_clone.tick_quota(&app_clone));
+            std::thread::spawn(move || core_clone.tick_quota(&app_clone, true));
         }
 
         snap
@@ -1248,12 +1412,15 @@ impl AppCore {
         let Some(win) = app.get_webview_window("widget") else {
             return serde_json::json!({ "moved": false });
         };
-        let dpi = win.scale_factor().unwrap_or(1.0);
         #[cfg(windows)]
         let hwnd = match win.hwnd() {
             Ok(h) => h.0 as isize,
             Err(_) => return serde_json::json!({ "moved": false }),
         };
+        #[cfg(windows)]
+        let dpi = get_dpi_scale_win32(hwnd);
+        #[cfg(not(windows))]
+        let dpi = win.scale_factor().unwrap_or(1.0);
 
         if action == "pet" {
             let triggered = {
@@ -1294,6 +1461,7 @@ impl AppCore {
                 });
                 st.sm.handle_pointer_down();
             }
+            self.notify_hit_tracker();
             self.publish_snapshot(app);
             return serde_json::json!({ "moved": false });
         }
@@ -1454,6 +1622,7 @@ impl AppCore {
             } else {
                 self.publish_snapshot(app);
             }
+            self.notify_hit_tracker();
             self.sync_window_placement(app);
             return serde_json::json!({ "moved": finish_info.0 });
         }

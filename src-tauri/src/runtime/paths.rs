@@ -267,21 +267,3 @@ pub fn spawn_gui_app(exe: &Path, args: &[&str]) -> Result<()> {
         .with_context(|| format!("启动桌面程序 {} 失败", exe.display()))?;
     Ok(())
 }
-
-/// 用系统默认文件管理器打开目录
-pub fn open_folder_in_explorer(dir: &Path) -> Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        Command::new("explorer.exe")
-            .arg(dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = Command::new("xdg-open").arg(dir).spawn();
-    }
-    Ok(())
-}

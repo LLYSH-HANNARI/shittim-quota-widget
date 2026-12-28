@@ -77,10 +77,33 @@ impl AntigravityAdapter {
         list
     }
 
-    pub fn scan(&mut self) -> Vec<AdapterEvent> {
-        let files = self.files_with_meta();
-        let active: HashSet<PathBuf> = files.iter().map(|(p, _, _)| p.clone()).collect();
-        self.cursors.retain(|k, _| active.contains(k));
+    fn tracked_files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
+        let mut list = Vec::with_capacity(self.cursors.len());
+        for path in self.cursors.keys() {
+            if let Ok(meta) = fs::metadata(path) {
+                if meta.is_file() {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    list.push((path.clone(), meta.len(), mtime));
+                }
+            }
+        }
+        list
+    }
+
+    pub fn scan_with_discovery(&mut self, full_discovery: bool) -> Vec<AdapterEvent> {
+        let files = if full_discovery || self.cursors.is_empty() || self.explicit_file.is_some() {
+            let discovered = self.files_with_meta();
+            let active: HashSet<PathBuf> = discovered.iter().map(|(p, _, _)| p.clone()).collect();
+            self.cursors.retain(|k, _| active.contains(k));
+            discovered
+        } else {
+            self.tracked_files_with_meta()
+        };
 
         let mut events = Vec::new();
         let mut readable = 0usize;

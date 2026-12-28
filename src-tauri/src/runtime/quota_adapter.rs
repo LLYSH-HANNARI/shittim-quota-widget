@@ -128,6 +128,14 @@ impl HybridQuotaAdapter {
         self.snapshot.source_name = "Antigravity CDP（待刷新 Models）".to_string();
     }
 
+    pub fn mark_offline(&mut self) -> QuotaWindowSnapshot {
+        let now_ms = Utc::now().timestamp_millis();
+        self.reader.close();
+        let sample = CdpReadSample::default();
+        self.apply_sample(&sample, now_ms);
+        self.snapshot.clone()
+    }
+
     pub fn tick(&mut self, cdp_enabled: bool, cdp_port: u16) -> QuotaWindowSnapshot {
         let now_ms = Utc::now().timestamp_millis();
         if !cdp_enabled {

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Shittim Quota Widget</title>
-  <link rel="stylesheet" href="/vendor/spine-player.css" />
   <link rel="stylesheet" href="/widget/widget.css" />
+  <link rel="modulepreload" href="/vendor/spine-player.js" />
 </head>
 <body>
   <div id="widgetRoot" class="widget-root" data-state="idle" data-reduced-motion="false" data-popover-side="top">
@@ -177,7 +177,6 @@
         <div id="statusDot" class="status-chip" hidden></div>
         <div id="spineMotion" class="spine-motion">
           <div id="spineContainer" class="spine-container"></div>
-          <img id="sprite2dImg" class="sprite2d-img" hidden draggable="false" data-i18n-alt="hud.spriteAlt" alt="角色表情差分" />
         </div>
       </div>
 

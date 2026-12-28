@@ -85,96 +85,219 @@ fn classify_process_name_wide(buf: &[u16]) -> Option<&'static str> {
 }
 
 #[cfg(windows)]
-pub fn probe_harnesses() -> HarnessProbeSnapshot {
-    use std::mem::size_of;
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE, RECT};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
+fn query_pid_harness_fast(pid: u32) -> Option<Option<&'static str>> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-    };
-
+    if pid == 0 {
+        return Some(None);
+    }
     unsafe {
-        // 前置获取前台窗口与 PID，遍历进程快照时直接 O(1) 命中，免除 HashMap/Vec 临时分配
-        let fg_hwnd = GetForegroundWindow();
-        let mut fg_pid_cand: u32 = 0;
-        if !fg_hwnd.is_null() {
-            GetWindowThreadProcessId(fg_hwnd, &mut fg_pid_cand);
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            // UIPI（管理员宿主进程）等导致无法打开时返回 None，提示调用方回退 Toolhelp32 快照
+            return None;
         }
+        let mut buf = [0u16; 520];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len);
+        CloseHandle(handle);
+        if ok == 0 || len == 0 {
+            return None;
+        }
+        let slice = &buf[..(len as usize).min(buf.len())];
+        let start = slice
+            .iter()
+            .rposition(|&c| c == b'\\' as u16 || c == b'/' as u16)
+            .map(|i| i + 1)
+            .unwrap_or(0);
+        let mut name_buf = [0u16; 260];
+        let tail = &slice[start..];
+        let copy_len = tail.len().min(name_buf.len() - 1);
+        name_buf[..copy_len].copy_from_slice(&tail[..copy_len]);
+        name_buf[copy_len] = 0;
+        Some(classify_process_name_wide(&name_buf))
+    }
+}
 
-        let mut running_mask: u8 = 0;
-        let mut fg_matched: Option<&'static str> = None;
+/// 快慢双轨三端探测状态机：600ms 仅查前台 PID（零全表枚举，兼容管理员宿主缓存），3000ms 全量 Toolhelp32 刷新在线掩码
+#[derive(Default)]
+pub struct HarnessProber {
+    last_full_scan: Option<Instant>,
+    running_mask: u8,
+    pid_cache: std::collections::HashMap<u32, &'static str>,
+}
 
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap != INVALID_HANDLE_VALUE && !snap.is_null() {
-            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-            entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
-            if Process32FirstW(snap, &mut entry) != 0 {
-                loop {
-                    if let Some(harness) = classify_process_name_wide(&entry.szExeFile) {
-                        match harness {
-                            "antigravity" => running_mask |= 1,
-                            "codex" => running_mask |= 2,
-                            "deepseek" => running_mask |= 4,
-                            _ => {}
+impl HarnessProber {
+    #[cfg(windows)]
+    fn refresh_full_process_table(&mut self) {
+        use std::mem::size_of;
+        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+            CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+            TH32CS_SNAPPROCESS,
+        };
+
+        self.running_mask = 0;
+        self.pid_cache.clear();
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap != INVALID_HANDLE_VALUE && !snap.is_null() {
+                let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+                entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+                if Process32FirstW(snap, &mut entry) != 0 {
+                    loop {
+                        if let Some(harness) = classify_process_name_wide(&entry.szExeFile) {
+                            match harness {
+                                "antigravity" => self.running_mask |= 1,
+                                "codex" => self.running_mask |= 2,
+                                "deepseek" => self.running_mask |= 4,
+                                _ => {}
+                            }
+                            self.pid_cache.insert(entry.th32ProcessID, harness);
                         }
-                        if fg_pid_cand != 0 && entry.th32ProcessID == fg_pid_cand {
-                            fg_matched = Some(harness);
+                        if Process32NextW(snap, &mut entry) == 0 {
+                            break;
                         }
-                    }
-                    if Process32NextW(snap, &mut entry) == 0 {
-                        break;
                     }
                 }
-            }
-            CloseHandle(snap);
-        }
-
-        let mut running = Vec::with_capacity(3);
-        if (running_mask & 1) != 0 {
-            running.push("antigravity".to_string());
-        }
-        if (running_mask & 2) != 0 {
-            running.push("codex".to_string());
-        }
-        if (running_mask & 4) != 0 {
-            running.push("deepseek".to_string());
-        }
-
-        let mut fg_harness = None;
-        let mut fg_pid = None;
-        let mut fg_bounds = None;
-
-        if let Some(h) = fg_matched {
-            fg_harness = Some(h.to_string());
-            fg_pid = Some(fg_pid_cand);
-            let mut rect: RECT = std::mem::zeroed();
-            if !fg_hwnd.is_null() && GetWindowRect(fg_hwnd, &mut rect) != 0 {
-                let minimized = IsIconic(fg_hwnd) != 0;
-                fg_bounds = Some(WindowBounds {
-                    x: rect.left,
-                    y: rect.top,
-                    width: (rect.right - rect.left).max(0),
-                    height: (rect.bottom - rect.top).max(0),
-                    minimized,
-                });
+                CloseHandle(snap);
             }
         }
+        self.last_full_scan = Some(Instant::now());
+    }
 
-        HarnessProbeSnapshot {
-            running,
-            foreground_harness: fg_harness,
-            foreground_pid: fg_pid,
-            foreground_bounds: fg_bounds,
+    #[cfg(windows)]
+    pub fn probe(&mut self, full_interval: Duration) -> HarnessProbeSnapshot {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+        };
+
+        let need_full = self
+            .last_full_scan
+            .map(|t| t.elapsed() >= full_interval)
+            .unwrap_or(true);
+        if need_full {
+            self.refresh_full_process_table();
+        }
+
+        unsafe {
+            let fg_hwnd = GetForegroundWindow();
+            let mut fg_pid_cand: u32 = 0;
+            if !fg_hwnd.is_null() {
+                GetWindowThreadProcessId(fg_hwnd, &mut fg_pid_cand);
+            }
+
+            let mut fg_matched: Option<&'static str> = if fg_pid_cand != 0 {
+                if let Some(&h) = self.pid_cache.get(&fg_pid_cand) {
+                    Some(h)
+                } else if need_full {
+                    None
+                } else {
+                    match query_pid_harness_fast(fg_pid_cand) {
+                        Some(Some(h)) => {
+                            self.pid_cache.insert(fg_pid_cand, h);
+                            let bit = match h {
+                                "antigravity" => 1,
+                                "codex" => 2,
+                                "deepseek" => 4,
+                                _ => 0,
+                            };
+                            if (self.running_mask & bit) == 0 {
+                                self.running_mask |= bit;
+                            }
+                            Some(h)
+                        }
+                        Some(None) => None,
+                        None => {
+                            // 管理员权限等场景 OpenProcess 失败时回退单次 Toolhelp32，确保不丢失宿主跟随
+                            self.refresh_full_process_table();
+                            self.pid_cache.get(&fg_pid_cand).copied()
+                        }
+                    }
+                }
+            } else {
+                None
+            };
+
+            let mut running = Vec::with_capacity(3);
+            if (self.running_mask & 1) != 0 {
+                running.push("antigravity".to_string());
+            }
+            if (self.running_mask & 2) != 0 {
+                running.push("codex".to_string());
+            }
+            if (self.running_mask & 4) != 0 {
+                running.push("deepseek".to_string());
+            }
+
+            let mut fg_harness = None;
+            let mut fg_pid = None;
+            let mut fg_bounds = None;
+
+            if let Some(h) = fg_matched.take() {
+                fg_harness = Some(h.to_string());
+                fg_pid = Some(fg_pid_cand);
+                let mut rect: RECT = std::mem::zeroed();
+                if !fg_hwnd.is_null() && GetWindowRect(fg_hwnd, &mut rect) != 0 {
+                    let minimized = IsIconic(fg_hwnd) != 0;
+                    fg_bounds = Some(WindowBounds {
+                        x: rect.left,
+                        y: rect.top,
+                        width: (rect.right - rect.left).max(0),
+                        height: (rect.bottom - rect.top).max(0),
+                        minimized,
+                    });
+                }
+            }
+
+            HarnessProbeSnapshot {
+                running,
+                foreground_harness: fg_harness,
+                foreground_pid: fg_pid,
+                foreground_bounds: fg_bounds,
+            }
         }
     }
+
+    #[cfg(not(windows))]
+    pub fn probe(&mut self, _full_interval: Duration) -> HarnessProbeSnapshot {
+        HarnessProbeSnapshot::default()
+    }
+}
+
+#[cfg(windows)]
+pub fn probe_harnesses() -> HarnessProbeSnapshot {
+    let mut prober = HarnessProber::default();
+    prober.probe(Duration::ZERO)
 }
 
 #[cfg(not(windows))]
 pub fn probe_harnesses() -> HarnessProbeSnapshot {
     HarnessProbeSnapshot::default()
+}
+
+/// 直接进程内查询窗口 DPI 缩放系数（约 15ns，避免在 32ms 后台线程调用 tao::scale_factor 阻塞 UI 事件泵）
+#[cfg(windows)]
+pub fn get_dpi_scale_win32(hwnd_raw: isize) -> f64 {
+    use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+    let hwnd = hwnd_raw as *mut core::ffi::c_void;
+    if hwnd.is_null() {
+        return 1.0;
+    }
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    if dpi == 0 {
+        1.0
+    } else {
+        (dpi as f64) / 96.0
+    }
+}
+
+#[cfg(not(windows))]
+pub fn get_dpi_scale_win32(_hwnd_raw: isize) -> f64 {
+    1.0
 }
 
 /// 获取全局鼠标物理坐标（微秒级开销，无需安装任何全局低级钩子）
@@ -411,7 +534,20 @@ struct WatcherPrefs {
     targets: Vec<String>,
 }
 
-fn read_watcher_prefs() -> WatcherPrefs {
+type FileStamp = (u64, u128);
+
+fn read_file_stamp(path: &std::path::Path) -> Option<FileStamp> {
+    let meta = fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    Some((meta.len(), mtime))
+}
+
+fn read_watcher_prefs_cached(cache: &mut Option<(Option<FileStamp>, WatcherPrefs)>) -> WatcherPrefs {
     let default_targets = vec![
         "antigravity".to_string(),
         "codex".to_string(),
@@ -423,38 +559,43 @@ fn read_watcher_prefs() -> WatcherPrefs {
             targets: default_targets,
         };
     };
-    let Ok(raw) = fs::read_to_string(&cfg_path) else {
-        return WatcherPrefs {
-            auto_start_enabled: false,
-            targets: default_targets,
-        };
-    };
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
-        return WatcherPrefs {
-            auto_start_enabled: false,
-            targets: default_targets,
-        };
-    };
-    let auto_start_enabled = val
-        .get("autoStartWithHarnesses")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-
-    let mut targets = Vec::new();
-    if let Some(obj) = val.get("autoStartTargets").and_then(|v| v.as_object()) {
-        for key in ["antigravity", "codex", "deepseek"] {
-            if obj.get(key).and_then(|v| v.as_bool()).unwrap_or(true) {
-                targets.push(key.to_string());
+    let stamp = read_file_stamp(&cfg_path);
+    if let Some((cached_stamp, ref cached_prefs)) = cache {
+        if *cached_stamp == stamp {
+            return cached_prefs.clone();
+        }
+    }
+    let parsed = match fs::read_to_string(&cfg_path)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+    {
+        Some(val) => {
+            let auto_start_enabled = val
+                .get("autoStartWithHarnesses")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let mut targets = Vec::new();
+            if let Some(obj) = val.get("autoStartTargets").and_then(|v| v.as_object()) {
+                for key in ["antigravity", "codex", "deepseek"] {
+                    if obj.get(key).and_then(|v| v.as_bool()).unwrap_or(true) {
+                        targets.push(key.to_string());
+                    }
+                }
+            } else {
+                targets = default_targets;
+            }
+            WatcherPrefs {
+                auto_start_enabled,
+                targets,
             }
         }
-    } else {
-        targets = default_targets;
-    }
-
-    WatcherPrefs {
-        auto_start_enabled,
-        targets,
-    }
+        None => WatcherPrefs {
+            auto_start_enabled: false,
+            targets: default_targets,
+        },
+    };
+    *cache = Some((stamp, parsed.clone()));
+    parsed
 }
 
 pub fn write_app_lock() {
@@ -486,7 +627,13 @@ pub fn clear_app_lock() {
     }
 }
 
-pub fn is_widget_app_running() -> bool {
+fn is_widget_app_running_cached(cached_pid: &mut Option<u32>) -> bool {
+    if let Some(pid) = *cached_pid {
+        if pid > 0 && is_pid_alive(pid) {
+            return true;
+        }
+        *cached_pid = None;
+    }
     let Ok(data_dir) = user_data_dir() else {
         return false;
     };
@@ -501,6 +648,7 @@ pub fn is_widget_app_running() -> bool {
 
     if let Some(pid) = pid_opt {
         if pid > 0 && is_pid_alive(pid as u32) {
+            *cached_pid = Some(pid as u32);
             return true;
         }
     }
@@ -515,23 +663,26 @@ pub fn run_watch_harnesses(interval_secs: u64) -> Result<()> {
     let cur_exe = std::env::current_exe().context("无法获取自身可执行路径")?;
     let poll = Duration::from_secs(interval_secs.clamp(1, 30));
     let mut last_launch = Instant::now() - Duration::from_secs(60);
+    let mut prefs_cache: Option<(Option<FileStamp>, WatcherPrefs)> = None;
+    let mut cached_widget_pid: Option<u32> = None;
 
     loop {
-        let prefs = read_watcher_prefs();
+        let prefs = read_watcher_prefs_cached(&mut prefs_cache);
         if !prefs.auto_start_enabled {
             break;
         }
 
-        if !prefs.targets.is_empty() && last_launch.elapsed() >= Duration::from_secs(6) {
+        // 先做 O(1) 挂件进程存活检查：挂件已在运行时直接跳过全量进程快照枚举
+        if !prefs.targets.is_empty()
+            && last_launch.elapsed() >= Duration::from_secs(6)
+            && !is_widget_app_running_cached(&mut cached_widget_pid)
+        {
             let snap = probe_harnesses();
             let any_target = snap
                 .running
                 .iter()
                 .any(|h| prefs.targets.iter().any(|t| t == h));
-            if any_target
-                && !is_widget_app_running()
-                && spawn_detached(&cur_exe, &["--from-watcher"]).is_ok()
-            {
+            if any_target && spawn_detached(&cur_exe, &["--from-watcher"]).is_ok() {
                 last_launch = Instant::now();
             }
         }

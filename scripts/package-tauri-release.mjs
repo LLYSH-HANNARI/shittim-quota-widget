@@ -159,6 +159,10 @@ function main() {
 
   const targetExe = path.join(portableDir, "Shittim-Quota-Widget.exe");
   fs.copyFileSync(RELEASE_BIN, targetExe);
+  const wv2Loader = path.join(path.dirname(RELEASE_BIN), "WebView2Loader.dll");
+  if (fs.existsSync(wv2Loader)) {
+    fs.copyFileSync(wv2Loader, path.join(portableDir, "WebView2Loader.dll"));
+  }
   copyDirRecursive(GEN_RESOURCES, path.join(portableDir, "resources"));
 
   const portableZipName = "Shittim-Quota-Widget-Portable-win-x64.zip";

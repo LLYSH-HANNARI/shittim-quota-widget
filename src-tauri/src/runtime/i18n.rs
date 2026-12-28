@@ -319,33 +319,3 @@ pub fn quota_refresh_cdp_offline(lang: UiLang, port: u16) -> String {
         UiLang::En => format!("Local logs synced (port {port} offline; configure sync shortcut in Settings)"),
     }
 }
-
-pub fn expressions_readme_multilingual() -> &'static str {
-    "\
-Shittim Quota Widget — Custom Expression Pack Guide
-什亭额度挂件 — 自定义表情差分包使用说明
-シッテム クォータウィジェット — カスタム表情パックガイド
-================================================================
-
-[中文]
-内置已自带阿罗娜（35 张）与普拉娜（22 张）完整立绘差分，切换 2D 模式即可使用。
-将透明背景图片（PNG / WebP / APNG / GIF）放入对应角色目录即可自动热覆盖：
-- arona/ 放阿罗娜图片
-- plana/ 放普拉娜图片
-支持按状态命名（idle.png / thinking.png / warning.png / error.png / success.png / petting.png / pressed.png / multi_harness.png / theme_conflict.png）或按编号命名（arona_spr_04.png / 04.png）。
-
-[English]
-Built-in 2D sprites for Arona (35) and Plana (22) are included. Switch to 2D mode to use them.
-Drop transparent images (PNG / WebP / APNG / GIF) into the character folders below to override built-in sprites (hot-reloaded):
-- arona/ for Arona sprites
-- plana/ for Plana sprites
-Name files by state (idle.png, thinking.png, warning.png, error.png, success.png, petting.png, pressed.png, multi_harness.png, theme_conflict.png) or sprite code (arona_spr_04.png, 04.png).
-
-[日本語]
-アロナ（35 枚）とプラナ（22 枚）の 2D 差分を内蔵しています。2D モードへ切り替えると利用できます。
-透過画像（PNG / WebP / APNG / GIF）を下記のフォルダへ入れると自動で差し替えられます：
-- arona/ アロナ用画像
-- plana/ プラナ用画像
-状態名（idle.png / thinking.png / warning.png / error.png / success.png / petting.png / pressed.png / multi_harness.png / theme_conflict.png）または差分番号（arona_spr_04.png / 04.png）で命名してください。
-"
-}

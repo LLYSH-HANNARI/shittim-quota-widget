@@ -37,6 +37,7 @@ pub struct DeepSeekAdapter {
     dsh_dir: PathBuf,
     explicit_file: Option<PathBuf>,
     cursors: HashMap<PathBuf, DshFileCursor>,
+    read_buf: Vec<u8>,
     pub last_file_count: usize,
 }
 
@@ -46,6 +47,7 @@ impl DeepSeekAdapter {
             dsh_dir,
             explicit_file,
             cursors: HashMap::new(),
+            read_buf: Vec::new(),
             last_file_count: 0,
         }
     }
@@ -68,7 +70,7 @@ impl DeepSeekAdapter {
                 let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
                 let bytes = name.as_bytes();
                 if bytes.len() >= 11 && bytes[bytes.len() - 11..].eq_ignore_ascii_case(b".jsonl.zstd") {
-                    if let Ok(meta) = fs::metadata(&path) {
+                    if let Ok(meta) = ent.metadata() {
                         let mtime = meta
                             .modified()
                             .ok()
@@ -80,6 +82,24 @@ impl DeepSeekAdapter {
                 }
             }
         }
+    }
+
+    fn tracked_files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
+        let mut list = Vec::with_capacity(self.cursors.len());
+        for path in self.cursors.keys() {
+            if let Ok(meta) = fs::metadata(path) {
+                if meta.is_file() {
+                    let mtime = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                        .map(|d| d.as_millis())
+                        .unwrap_or(0);
+                    list.push((path.clone(), meta.len(), mtime));
+                }
+            }
+        }
+        list
     }
 
     fn files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
@@ -208,10 +228,20 @@ impl DeepSeekAdapter {
         }
     }
 
+    #[cfg(test)]
     pub fn scan(&mut self) -> Vec<AdapterEvent> {
-        let files = self.files_with_meta();
-        let active: HashSet<PathBuf> = files.iter().map(|(p, _, _)| p.clone()).collect();
-        self.cursors.retain(|k, _| active.contains(k));
+        self.scan_with_discovery(true)
+    }
+
+    pub fn scan_with_discovery(&mut self, full_discovery: bool) -> Vec<AdapterEvent> {
+        let files = if full_discovery || self.cursors.is_empty() || self.explicit_file.is_some() {
+            let discovered = self.files_with_meta();
+            let active: HashSet<PathBuf> = discovered.iter().map(|(p, _, _)| p.clone()).collect();
+            self.cursors.retain(|k, _| active.contains(k));
+            discovered
+        } else {
+            self.tracked_files_with_meta()
+        };
 
         let mut events = Vec::new();
         let mut readable = 0usize;
@@ -236,10 +266,10 @@ impl DeepSeekAdapter {
             if file_size > cursor.offset {
                 let max_read = 4 * 1024 * 1024usize;
                 let read_len = ((file_size - cursor.offset) as usize).min(max_read);
-                let mut buf = vec![0u8; read_len];
+                self.read_buf.resize(read_len, 0);
                 let bytes_read = if let Ok(mut fh) = File::open(&file) {
                     if fh.seek(SeekFrom::Start(cursor.offset)).is_ok() {
-                        fh.read(&mut buf).unwrap_or(0)
+                        fh.read(&mut self.read_buf[..read_len]).unwrap_or(0)
                     } else {
                         0
                     }
@@ -248,7 +278,7 @@ impl DeepSeekAdapter {
                 };
 
                 if bytes_read > 0 {
-                    let slice = &buf[..bytes_read];
+                    let slice = &self.read_buf[..bytes_read];
                     let offsets = find_zstd_frame_offsets(slice);
                     let mut consumed = 0usize;
 
@@ -293,6 +323,10 @@ impl DeepSeekAdapter {
             readable += 1;
         }
 
+        if self.read_buf.capacity() > 512 * 1024 {
+            self.read_buf.clear();
+            self.read_buf.shrink_to(128 * 1024);
+        }
         self.last_file_count = readable;
         events
     }

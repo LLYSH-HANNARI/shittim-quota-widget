@@ -12,7 +12,6 @@ use crate::runtime::config::{
     WidgetConfig,
 };
 use crate::runtime::dialogue::{DialogueCatalog, MultiHarnessEasterEgg};
-use crate::runtime::expression_pack::{extract_expression_code, load_character_expression_pack};
 use crate::runtime::ledger::{
     calculate_cache_hit_rate, calculate_estimated_cost, AggregatedTokens, StepInput, UsageLedger,
 };
@@ -57,7 +56,9 @@ fn config_defaults_and_bounds_match_v2_spec() {
         "cdpPort": 80,
         "manualFiveHour": 120.5,
         "dialogueLang": "jp",
-        "bubblePage": "invalid"
+        "bubblePage": "invalid",
+        "renderMode": "sprite2d",
+        "expressionPackDir": "C:\\legacy\\expressions"
     }));
     assert_eq!(norm.scale, 360);
     assert_eq!(norm.cdp_port, 1024);
@@ -414,26 +415,6 @@ fn easter_egg_transition_and_cooldown() {
 }
 
 #[test]
-fn expression_pack_merges_builtin_webp_and_external_override() {
-    assert_eq!(extract_expression_code("arona_spr_04.webp").as_deref(), Some("04"));
-    assert_eq!(extract_expression_code("NP0035_spr_Idle_01.png").as_deref(), Some("Idle_01"));
-
-    let dir = make_temp_dir("expr");
-    let builtin = dir.join("builtin");
-    let external = dir.join("external");
-    fs::create_dir_all(builtin.join("expressions").join("arona")).unwrap();
-    fs::create_dir_all(external.join("arona")).unwrap();
-
-    fs::write(builtin.join("expressions").join("arona").join("arona_spr_04.webp"), b"w").unwrap();
-    fs::write(external.join("arona").join("04.png"), b"p").unwrap();
-
-    let pack = load_character_expression_pack(&external, "arona", Some(&builtin));
-    assert_eq!(pack.source, "merged");
-    assert!(pack.by_code["04"].starts_with("/expressions/arona/04.png"));
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn updater_semver_mirror_and_zip_slip_guard() {
     assert!(is_newer_version("2.2.0", "2.1.0"));
     assert!(!is_newer_version("2.2.0", "2.2.0"));
@@ -575,7 +556,4 @@ fn test_ui_lang_and_backend_i18n() {
         assert!(i18n::cdp_shortcuts_patched(lang, 2, 9222).contains("9222"));
         assert!(i18n::quota_refresh_cdp_synced(lang, "80%", "90%").contains("80%"));
     }
-    assert!(i18n::expressions_readme_multilingual().contains("[English]"));
-    assert!(i18n::expressions_readme_multilingual().contains("[日本語]"));
-    assert!(i18n::expressions_readme_multilingual().contains("[中文]"));
 }

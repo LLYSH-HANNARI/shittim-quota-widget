@@ -9292,7 +9292,10 @@ var spine
         if (complete === void 0) {
           complete = false
         }
-        if (complete && this.fadeOut > LoadingScreen.FADE_SECONDS) return
+        if (complete && this.fadeOut > LoadingScreen.FADE_SECONDS) {
+          this.done = true
+          return
+        }
         this.timeKeeper.update()
         var a = Math.abs(Math.sin(this.timeKeeper.totalTime + 0.75))
         this.angle -= (this.timeKeeper.delta / 1.4) * 360 * (1 + 1.5 * Math.pow(a, 5))
@@ -9317,6 +9320,7 @@ var spine
         } else {
           this.fadeOut += this.timeKeeper.delta * (this.timeKeeper.totalTime < 1 ? 2 : 1)
           if (this.fadeOut > LoadingScreen.FADE_SECONDS) {
+            this.done = true
             renderer.camera.position.set(oldX, oldY, 0)
             return
           }
@@ -9347,8 +9351,6 @@ var spine
           this.logo = new webgl.GLTexture(renderer.context, LoadingScreen.logoImg)
           this.spinner = new webgl.GLTexture(renderer.context, LoadingScreen.spinnerImg)
         }
-        this.logo.update(false)
-        this.spinner.update(false)
         var logoWidth = this.logo.getImage().width
         var logoHeight = this.logo.getImage().height
         var spinnerWidth = this.spinner.getImage().width
@@ -12483,10 +12485,27 @@ var spine
       }
       try {
         this.canvas = findWithClass(dom, 'spine-player-canvas')[0]
-        var webglConfig = { alpha: config.alpha }
+        var webglConfig = {
+          alpha: config.alpha,
+          depth: false,
+          stencil: false,
+          powerPreference: 'low-power',
+        }
         this.context = new spine.webgl.ManagedWebGLRenderingContext(this.canvas, webglConfig)
         this.sceneRenderer = new spine.webgl.SceneRenderer(this.canvas, this.context, true)
         this.loadingScreen = new spine.webgl.LoadingScreen(this.sceneRenderer)
+        this._bgColor = new spine.Color()
+        this._viewport = { x: 0, y: 0, width: 0, height: 0 }
+        this._scaleVec = new spine.Vector2()
+        this._viewportDirty = true
+        this._lastDpr = window.devicePixelRatio || 1
+        if (typeof ResizeObserver === 'function' && this.canvas) {
+          var selfPlayer = this
+          this._resizeObserver = new ResizeObserver(function () {
+            selfPlayer._viewportDirty = true
+          })
+          this._resizeObserver.observe(this.canvas)
+        }
       } catch (e) {
         this.showError(
           'Sorry, your browser does not support WebGL.<br><br>Please use the latest version of Firefox, Chrome, Edge, or Safari.',
@@ -12766,15 +12785,34 @@ var spine
         doc.webkitFullscreenElement ||
         doc.mozFullScreenElement ||
         doc.msFullscreenElement
-      var bg = new spine.Color().setFromString(
-        isFullscreen ? this.config.fullScreenBackgroundColor : this.config.backgroundColor,
-      )
+      var bg = this._bgColor || (this._bgColor = new spine.Color())
+      var bgStr = isFullscreen
+        ? this.config.fullScreenBackgroundColor
+        : this.config.backgroundColor
+      if (this._lastBgStr !== bgStr) {
+        this._lastBgStr = bgStr
+        bg.setFromString(bgStr)
+      }
       gl.clearColor(bg.r, bg.g, bg.b, bg.a)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      this.loadingScreen.backgroundColor.setFromColor(bg)
-      this.loadingScreen.draw(this.assetManager.isLoadingComplete())
+      if (!this.loadingScreen.done) {
+        this.loadingScreen.backgroundColor.setFromColor(bg)
+        this.loadingScreen.draw(this.assetManager.isLoadingComplete())
+        this._viewportDirty = true
+      }
       if (this.assetManager.isLoadingComplete() && this.skeleton == null) this.loadSkeleton()
-      this.sceneRenderer.resize(spine.webgl.ResizeMode.Expand)
+      var curDpr = window.devicePixelRatio || 1
+      if (
+        this._viewportDirty ||
+        curDpr !== this._lastDpr ||
+        !this.loadingScreen.done ||
+        this.canvas.width === 0 ||
+        this.canvas.height === 0
+      ) {
+        this._lastDpr = curDpr
+        this._viewportDirty = false
+        this.sceneRenderer.resize(spine.webgl.ResizeMode.Expand)
+      }
       if (this.loaded) {
         if (!this.paused && this.config.animation) {
           this.time.update()
@@ -12790,40 +12828,39 @@ var spine
           this.animationState.apply(this.skeleton)
         }
         this.skeleton.updateWorldTransform()
-        var viewport = {
-          x: this.currentViewport.x - this.currentViewport.padLeft,
-          y: this.currentViewport.y - this.currentViewport.padBottom,
-          width:
-            this.currentViewport.width +
-            this.currentViewport.padLeft +
-            this.currentViewport.padRight,
-          height:
-            this.currentViewport.height +
-            this.currentViewport.padBottom +
-            this.currentViewport.padTop,
-        }
-        var transitionAlpha =
-          (performance.now() - this.viewportTransitionStart) /
-          1000 /
-          this.config.viewport.transitionTime
-        if (this.previousViewport && transitionAlpha < 1) {
-          var oldViewport = {
-            x: this.previousViewport.x - this.previousViewport.padLeft,
-            y: this.previousViewport.y - this.previousViewport.padBottom,
-            width:
+        var viewport = this._viewport || (this._viewport = { x: 0, y: 0, width: 0, height: 0 })
+        viewport.x = this.currentViewport.x - this.currentViewport.padLeft
+        viewport.y = this.currentViewport.y - this.currentViewport.padBottom
+        viewport.width =
+          this.currentViewport.width +
+          this.currentViewport.padLeft +
+          this.currentViewport.padRight
+        viewport.height =
+          this.currentViewport.height +
+          this.currentViewport.padBottom +
+          this.currentViewport.padTop
+        if (this.previousViewport) {
+          var transitionAlpha =
+            (performance.now() - this.viewportTransitionStart) /
+            1000 /
+            this.config.viewport.transitionTime
+          if (transitionAlpha < 1) {
+            var ox = this.previousViewport.x - this.previousViewport.padLeft
+            var oy = this.previousViewport.y - this.previousViewport.padBottom
+            var ow =
               this.previousViewport.width +
               this.previousViewport.padLeft +
-              this.previousViewport.padRight,
-            height:
+              this.previousViewport.padRight
+            var oh =
               this.previousViewport.height +
               this.previousViewport.padBottom +
-              this.previousViewport.padTop,
-          }
-          viewport = {
-            x: oldViewport.x + (viewport.x - oldViewport.x) * transitionAlpha,
-            y: oldViewport.y + (viewport.y - oldViewport.y) * transitionAlpha,
-            width: oldViewport.width + (viewport.width - oldViewport.width) * transitionAlpha,
-            height: oldViewport.height + (viewport.height - oldViewport.height) * transitionAlpha,
+              this.previousViewport.padTop
+            viewport.x = ox + (viewport.x - ox) * transitionAlpha
+            viewport.y = oy + (viewport.y - oy) * transitionAlpha
+            viewport.width = ow + (viewport.width - ow) * transitionAlpha
+            viewport.height = oh + (viewport.height - oh) * transitionAlpha
+          } else {
+            this.previousViewport = null
           }
         }
         var viewportSize = this.scale(
@@ -12864,45 +12901,59 @@ var spine
           }
         }
         this.sceneRenderer.drawSkeleton(this.skeleton, this.config.premultipliedAlpha)
-        this.sceneRenderer.skeletonDebugRenderer.drawBones = this.config.debug.bones
-        this.sceneRenderer.skeletonDebugRenderer.drawBoundingBoxes = this.config.debug.bounds
-        this.sceneRenderer.skeletonDebugRenderer.drawClipping = this.config.debug.clipping
-        this.sceneRenderer.skeletonDebugRenderer.drawMeshHull = this.config.debug.hulls
-        this.sceneRenderer.skeletonDebugRenderer.drawPaths = this.config.debug.paths
-        this.sceneRenderer.skeletonDebugRenderer.drawRegionAttachments = this.config.debug.regions
-        this.sceneRenderer.skeletonDebugRenderer.drawMeshTriangles = this.config.debug.meshes
-        this.sceneRenderer.drawSkeletonDebug(this.skeleton, this.config.premultipliedAlpha)
-        var controlBones = this.config.controlBones
-        var selectedBones = this.selectedBones
-        var skeleton = this.skeleton
-        gl.lineWidth(2)
-        for (var i = 0; i < controlBones.length; i++) {
-          var bone = skeleton.findBone(controlBones[i])
-          if (!bone) continue
-          var colorInner =
-            selectedBones[i] !== null
-              ? SpinePlayer.HOVER_COLOR_INNER
-              : SpinePlayer.NON_HOVER_COLOR_INNER
-          var colorOuter =
-            selectedBones[i] !== null
-              ? SpinePlayer.HOVER_COLOR_OUTER
-              : SpinePlayer.NON_HOVER_COLOR_OUTER
-          this.sceneRenderer.circle(
-            true,
-            skeleton.x + bone.worldX,
-            skeleton.y + bone.worldY,
-            20,
-            colorInner,
-          )
-          this.sceneRenderer.circle(
-            false,
-            skeleton.x + bone.worldX,
-            skeleton.y + bone.worldY,
-            20,
-            colorOuter,
-          )
+        var dbg = this.config.debug
+        if (
+          dbg &&
+          (dbg.bones ||
+            dbg.bounds ||
+            dbg.clipping ||
+            dbg.hulls ||
+            dbg.paths ||
+            dbg.regions ||
+            dbg.meshes)
+        ) {
+          this.sceneRenderer.skeletonDebugRenderer.drawBones = dbg.bones
+          this.sceneRenderer.skeletonDebugRenderer.drawBoundingBoxes = dbg.bounds
+          this.sceneRenderer.skeletonDebugRenderer.drawClipping = dbg.clipping
+          this.sceneRenderer.skeletonDebugRenderer.drawMeshHull = dbg.hulls
+          this.sceneRenderer.skeletonDebugRenderer.drawPaths = dbg.paths
+          this.sceneRenderer.skeletonDebugRenderer.drawRegionAttachments = dbg.regions
+          this.sceneRenderer.skeletonDebugRenderer.drawMeshTriangles = dbg.meshes
+          this.sceneRenderer.drawSkeletonDebug(this.skeleton, this.config.premultipliedAlpha)
         }
-        gl.lineWidth(1)
+        var controlBones = this.config.controlBones
+        if (controlBones && controlBones.length > 0) {
+          var selectedBones = this.selectedBones
+          var skeleton = this.skeleton
+          gl.lineWidth(2)
+          for (var i = 0; i < controlBones.length; i++) {
+            var bone = skeleton.findBone(controlBones[i])
+            if (!bone) continue
+            var colorInner =
+              selectedBones[i] !== null
+                ? SpinePlayer.HOVER_COLOR_INNER
+                : SpinePlayer.NON_HOVER_COLOR_INNER
+            var colorOuter =
+              selectedBones[i] !== null
+                ? SpinePlayer.HOVER_COLOR_OUTER
+                : SpinePlayer.NON_HOVER_COLOR_OUTER
+            this.sceneRenderer.circle(
+              true,
+              skeleton.x + bone.worldX,
+              skeleton.y + bone.worldY,
+              20,
+              colorInner,
+            )
+            this.sceneRenderer.circle(
+              false,
+              skeleton.x + bone.worldX,
+              skeleton.y + bone.worldY,
+              20,
+              colorOuter,
+            )
+          }
+          gl.lineWidth(1)
+        }
         if (this.config.viewport.debugRender) {
           this.sceneRenderer.rect(
             false,
@@ -12930,7 +12981,7 @@ var spine
       var sourceRatio = sourceHeight / sourceWidth
       var scale =
         targetRatio > sourceRatio ? targetWidth / sourceWidth : targetHeight / sourceHeight
-      var temp = new spine.Vector2()
+      var temp = this._scaleVec || (this._scaleVec = new spine.Vector2())
       temp.x = sourceWidth * scale
       temp.y = sourceHeight * scale
       return temp

@@ -1,7 +1,7 @@
 //! 受限本机 127.0.0.1 回环 HTTP 静态资产与控制面板 API 服务
 //!
 //! - 随机端口绑定 127.0.0.1:0，携带 32 字节随机 assetToken 校验（支持同源 Referer 放行）；
-//! - 严格防目录穿越，统一服务 Spine / 白名单音频 / WebP 内置表情 / 外部热覆盖表情图；
+//! - 严格防目录穿越，统一服务 Spine 骨骼贴图、白名单语音与前端静态资产；
 //! - 完整兼容现有 `sidecar-panel.html` 全部 `/api/*` 路由，实现控制面板零重写。
 
 use crate::app_state::AppCore;
@@ -12,9 +12,8 @@ use crate::runtime::cdp_quota::{
 use crate::runtime::config::{
     resolve_effective_dialogue_lang, resolve_effective_ui_lang, resolve_system_dialogue_lang,
 };
-use crate::runtime::expression_pack::ensure_expressions_scaffold;
 use crate::runtime::i18n;
-use crate::runtime::paths::{open_folder_in_explorer, spawn_gui_app};
+use crate::runtime::paths::spawn_gui_app;
 use crate::runtime::updater::{
     apply_staged_update_and_relaunch, check_and_stage_update, read_update_state,
     write_update_state,
@@ -72,7 +71,11 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8_lossy(&out).to_string()
 }
 
-fn safe_resolve_under(base_dir: &Path, rel: &str) -> Option<PathBuf> {
+fn safe_resolve_under_cached(
+    base_dir: &Path,
+    cached_canon_base: Option<&Path>,
+    rel: &str,
+) -> Option<PathBuf> {
     let decoded = percent_decode(rel);
     let cleaned = decoded.trim_start_matches('/');
     let rel_path = Path::new(cleaned);
@@ -84,9 +87,15 @@ fn safe_resolve_under(base_dir: &Path, rel: &str) -> Option<PathBuf> {
         return None;
     }
     let joined = base_dir.join(rel_path);
-    let canon_base = fs::canonicalize(base_dir).ok()?;
     let canon_target = fs::canonicalize(&joined).ok()?;
-    if canon_target.starts_with(&canon_base) && canon_target.is_file() {
+    let ok_prefix = match cached_canon_base {
+        Some(cb) => canon_target.starts_with(cb),
+        None => {
+            let cb = fs::canonicalize(base_dir).ok()?;
+            canon_target.starts_with(&cb)
+        }
+    };
+    if ok_prefix && canon_target.is_file() {
         Some(canon_target)
     } else {
         None
@@ -100,6 +109,7 @@ fn parse_url_and_token(url: &str) -> (&str, Option<String>) {
             if let Some((k, v)) = pair.split_once('=') {
                 if k == "t" {
                     token = Some(percent_decode(v));
+                    break;
                 }
             }
         }
@@ -157,10 +167,15 @@ fn respond_file(
     set_cookie_token: Option<&str>,
     cache_control: &str,
 ) {
-    let Ok(bytes) = fs::read(path) else {
+    let Ok(file) = fs::File::open(path) else {
         let _ = req.respond(Response::from_string("Not found").with_status_code(404));
         return;
     };
+    let is_regular_file = file.metadata().map(|m| m.is_file()).unwrap_or(false);
+    if !is_regular_file {
+        let _ = req.respond(Response::from_string("Not found").with_status_code(404));
+        return;
+    }
     let mime = mime_for_path(path);
     // 含 Set-Cookie 响应一律强制 no-store，杜绝带凭据响应被中间/浏览器缓存
     let effective_cache = if set_cookie_token.is_some() {
@@ -168,7 +183,7 @@ fn respond_file(
     } else {
         cache_control
     };
-    let mut resp = Response::from_data(bytes)
+    let mut resp = Response::from_file(file)
         .with_status_code(200)
         .with_header(Header::from_bytes("Content-Type", mime).unwrap())
         .with_header(Header::from_bytes("Cache-Control", effective_cache).unwrap());
@@ -232,8 +247,6 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
                 "quotaWindows": st.quota_adapter.snapshot,
                 "detectedAntigravityExe": detected_agy_exe,
                 "shortcutPatch": shortcut_patch,
-                "expressionPacks": st.expression_packs,
-                "expressionsBaseDir": st.expressions_base_dir.to_string_lossy(),
                 "standalone": true,
                 "runtimeEngine": "tauri-rust",
                 "isPortable": core.resources.is_portable,
@@ -259,86 +272,162 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/refresh" {
-        let q_res = core.manual_refresh_quota(app);
-        respond_json(req, 200, serde_json::json!({ "ok": true, "quota": q_res }));
+        static REFRESH_BUSY: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if REFRESH_BUSY
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            respond_json(req, 200, serde_json::json!({ "ok": true, "busy": true }));
+            return;
+        }
+        let core_c = core.clone();
+        let app_c = app.clone();
+        thread::spawn(move || {
+            let q_res = core_c.manual_refresh_quota(&app_c);
+            REFRESH_BUSY.store(false, std::sync::atomic::Ordering::Release);
+            respond_json(req, 200, serde_json::json!({ "ok": true, "quota": q_res }));
+        });
         return;
     }
 
     if method == Method::Post && pathname == "/api/cdp/create-shortcut" {
-        core.invalidate_detected_agy_exe_cache();
-        let port = core.inner.lock().unwrap().config.cdp_port;
-        let lang = core.current_ui_lang();
-        match create_antigravity_cdp_shortcut(port, lang) {
-            Ok((lnk, exe)) => respond_json(
-                req,
-                200,
-                serde_json::json!({
-                    "ok": true,
-                    "shortcutPath": lnk.to_string_lossy(),
-                    "targetExe": exe.to_string_lossy(),
-                    "message": i18n::cdp_shortcut_created(lang, port),
-                }),
-            ),
-            Err(err) => respond_json(
-                req,
-                200,
-                serde_json::json!({
-                    "ok": false,
-                    "error": format!("{err:#}"),
-                }),
-            ),
+        static CDP_SHORTCUT_BUSY: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if CDP_SHORTCUT_BUSY
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            respond_json(req, 200, serde_json::json!({ "ok": false, "error": "Operation in progress" }));
+            return;
         }
+        let core_c = core.clone();
+        thread::spawn(move || {
+            core_c.invalidate_detected_agy_exe_cache();
+            let port = core_c.inner.lock().unwrap().config.cdp_port;
+            let lang = core_c.current_ui_lang();
+            let res = create_antigravity_cdp_shortcut(port, lang);
+            CDP_SHORTCUT_BUSY.store(false, std::sync::atomic::Ordering::Release);
+            match res {
+                Ok((lnk, exe)) => respond_json(
+                    req,
+                    200,
+                    serde_json::json!({
+                        "ok": true,
+                        "shortcutPath": lnk.to_string_lossy(),
+                        "targetExe": exe.to_string_lossy(),
+                        "message": i18n::cdp_shortcut_created(lang, port),
+                    }),
+                ),
+                Err(err) => respond_json(
+                    req,
+                    200,
+                    serde_json::json!({
+                        "ok": false,
+                        "error": format!("{err:#}"),
+                    }),
+                ),
+            }
+        });
         return;
     }
 
     if method == Method::Post && pathname == "/api/cdp/patch-shortcuts" {
-        core.invalidate_detected_agy_exe_cache();
-        let port = core.inner.lock().unwrap().config.cdp_port;
-        let lang = core.current_ui_lang();
-        match patch_existing_antigravity_shortcuts(port, lang) {
-            Ok(status) => respond_json(
-                req,
-                200,
-                serde_json::json!({
-                    "ok": true,
-                    "shortcutPatch": status,
-                    "message": i18n::cdp_shortcuts_patched(lang, status.patched_count, port),
-                }),
-            ),
-            Err(err) => respond_json(
-                req,
-                200,
-                serde_json::json!({
-                    "ok": false,
-                    "error": format!("{err:#}"),
-                }),
-            ),
+        static CDP_PATCH_BUSY: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if CDP_PATCH_BUSY
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            respond_json(req, 200, serde_json::json!({ "ok": false, "error": "Operation in progress" }));
+            return;
         }
+        let core_c = core.clone();
+        thread::spawn(move || {
+            core_c.invalidate_detected_agy_exe_cache();
+            let port = core_c.inner.lock().unwrap().config.cdp_port;
+            let lang = core_c.current_ui_lang();
+            let res = patch_existing_antigravity_shortcuts(port, lang);
+            CDP_PATCH_BUSY.store(false, std::sync::atomic::Ordering::Release);
+            match res {
+                Ok(status) => respond_json(
+                    req,
+                    200,
+                    serde_json::json!({
+                        "ok": true,
+                        "shortcutPatch": status,
+                        "message": i18n::cdp_shortcuts_patched(lang, status.patched_count, port),
+                    }),
+                ),
+                Err(err) => respond_json(
+                    req,
+                    200,
+                    serde_json::json!({
+                        "ok": false,
+                        "error": format!("{err:#}"),
+                    }),
+                ),
+            }
+        });
         return;
     }
 
     if method == Method::Post && pathname == "/api/cdp/restore-shortcuts" {
-        let lang = core.current_ui_lang();
-        match restore_patched_antigravity_shortcuts(lang) {
-            Ok(count) => respond_json(
-                req,
-                200,
-                serde_json::json!({
-                    "ok": true,
-                    "restoredCount": count,
-                    "shortcutPatch": read_shortcut_patch_status(),
-                    "message": i18n::cdp_shortcuts_restored(lang, count),
-                }),
-            ),
-            Err(err) => respond_json(
-                req,
-                200,
-                serde_json::json!({
-                    "ok": false,
-                    "error": format!("{err:#}"),
-                }),
-            ),
+        static CDP_RESTORE_BUSY: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if CDP_RESTORE_BUSY
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            respond_json(req, 200, serde_json::json!({ "ok": false, "error": "Operation in progress" }));
+            return;
         }
+        let core_c = core.clone();
+        thread::spawn(move || {
+            let lang = core_c.current_ui_lang();
+            let res = restore_patched_antigravity_shortcuts(lang);
+            CDP_RESTORE_BUSY.store(false, std::sync::atomic::Ordering::Release);
+            match res {
+                Ok(count) => respond_json(
+                    req,
+                    200,
+                    serde_json::json!({
+                        "ok": true,
+                        "restoredCount": count,
+                        "shortcutPatch": read_shortcut_patch_status(),
+                        "message": i18n::cdp_shortcuts_restored(lang, count),
+                    }),
+                ),
+                Err(err) => respond_json(
+                    req,
+                    200,
+                    serde_json::json!({
+                        "ok": false,
+                        "error": format!("{err:#}"),
+                    }),
+                ),
+            }
+        });
         return;
     }
 
@@ -394,14 +483,15 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
         let arg = format!("--remote-debugging-port={port}");
         match spawn_gui_app(&exe, &[arg.as_str()]) {
             Ok(()) => {
-                // 启动后自动在 3 秒与 7 秒触发两轮静默 CDP 重探，让进度条自动亮起
+                // 启动后立即清零退避并在 3 秒与 7 秒触发两轮静默 CDP 重探，让进度条自动亮起
+                core.reset_cdp_backoff();
                 let core_c = core.clone();
                 let app_c = app.clone();
                 thread::spawn(move || {
                     thread::sleep(std::time::Duration::from_secs(3));
-                    core_c.tick_quota(&app_c);
+                    core_c.tick_quota(&app_c, true);
                     thread::sleep(std::time::Duration::from_secs(4));
-                    core_c.tick_quota(&app_c);
+                    core_c.tick_quota(&app_c, true);
                 });
                 respond_json(
                     req,
@@ -424,37 +514,6 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
         return;
     }
 
-    if method == Method::Post && pathname == "/api/open-expressions" {
-        core.reload_expression_packs();
-        let dir = core.inner.lock().unwrap().expressions_base_dir.clone();
-        ensure_expressions_scaffold(&dir);
-        match open_folder_in_explorer(&dir) {
-            Ok(()) => respond_json(
-                req,
-                200,
-                serde_json::json!({ "ok": true, "dir": dir.to_string_lossy() }),
-            ),
-            Err(err) => respond_json(
-                req,
-                500,
-                serde_json::json!({ "ok": false, "error": format!("{err:#}") }),
-            ),
-        }
-        return;
-    }
-
-    if method == Method::Post && pathname == "/api/reload-expressions" {
-        core.reload_expression_packs();
-        core.publish_snapshot(app);
-        let packs = core.inner.lock().unwrap().expression_packs.clone();
-        respond_json(
-            req,
-            200,
-            serde_json::json!({ "ok": true, "expressionPacks": packs }),
-        );
-        return;
-    }
-
     if method == Method::Post && pathname == "/api/update/config" {
         let body = read_json_body(&mut req);
         let mut state = read_update_state();
@@ -473,19 +532,42 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
     }
 
     if method == Method::Post && pathname == "/api/update/check" {
-        let lang = core.current_ui_lang();
-        let res = check_and_stage_update(core.resources.is_portable, true, lang);
-        core.publish_snapshot(app);
-        respond_json(
-            req,
-            200,
-            serde_json::json!({
-                "ok": res.ok,
-                "result": res,
-                "error": res.error,
-                "updateState": res.state,
-            }),
-        );
+        static UPDATE_CHECK_BUSY: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        if UPDATE_CHECK_BUSY
+            .compare_exchange(
+                false,
+                true,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .is_err()
+        {
+            respond_json(
+                req,
+                200,
+                serde_json::json!({ "ok": false, "error": "Update check already in progress" }),
+            );
+            return;
+        }
+        let core_c = core.clone();
+        let app_c = app.clone();
+        thread::spawn(move || {
+            let lang = core_c.current_ui_lang();
+            let res = check_and_stage_update(core_c.resources.is_portable, true, lang);
+            UPDATE_CHECK_BUSY.store(false, std::sync::atomic::Ordering::Release);
+            core_c.publish_snapshot(&app_c);
+            respond_json(
+                req,
+                200,
+                serde_json::json!({
+                    "ok": res.ok,
+                    "result": res,
+                    "error": res.error,
+                    "updateState": res.state,
+                }),
+            );
+        });
         return;
     }
 
@@ -495,10 +577,8 @@ fn handle_api(mut req: Request, pathname: &str, core: &AppCore, app: &AppHandle)
         let core_clone = core.clone();
         thread::spawn(move || {
             thread::sleep(std::time::Duration::from_millis(200));
-            {
-                let mut st = core_clone.inner.lock().unwrap();
-                st.quitting = true;
-            }
+            // 拉起新进程前务必先刷盘账本，避免新实例读到旧数据
+            core_clone.mark_quitting_and_flush();
             clear_app_lock();
             let _ = apply_staged_update_and_relaunch();
             app_clone.exit(0);
@@ -524,6 +604,21 @@ pub fn start_local_http_server(core: AppCore, app: AppHandle) -> anyhow::Result<
     }
 
     thread::spawn(move || {
+        // 预缓存不变静态目录的规范基路径，减少每请求一次 canonicalize 系统调用（仍对目标路径做严格穿越校验）
+        let widget_base = core.resources.runtime_dir.join("widget");
+        let vendor_base = core.resources.runtime_dir.join("vendor");
+        let runtime_base = core.resources.runtime_dir.clone();
+        let assets_base = core.resources.assets_dir.clone();
+        let canon_widget = fs::canonicalize(&widget_base).ok();
+        let canon_vendor = fs::canonicalize(&vendor_base).ok();
+        let canon_runtime = fs::canonicalize(&runtime_base).ok();
+        let canon_assets = fs::canonicalize(&assets_base).ok();
+
+        #[cfg(not(debug_assertions))]
+        const STATIC_IMMUTABLE_CACHE: &str = "private, max-age=86400, immutable";
+        #[cfg(debug_assertions)]
+        const STATIC_IMMUTABLE_CACHE: &str = "private, max-age=300";
+
         for req in server.incoming_requests() {
             let url = req.url().to_string();
             let (pathname, q_token) = parse_url_and_token(&url);
@@ -553,20 +648,25 @@ pub fn start_local_http_server(core: AppCore, app: AppHandle) -> anyhow::Result<
 
             let mut cache_control = "no-store";
             let target: Option<PathBuf> = if pathname == "/" || pathname == "/index.html" {
-                safe_resolve_under(&core.resources.runtime_dir.join("widget"), "index.html")
+                safe_resolve_under_cached(&widget_base, canon_widget.as_deref(), "index.html")
             } else if pathname == "/settings.html" {
-                safe_resolve_under(&core.resources.runtime_dir, "sidecar-panel.html")
+                safe_resolve_under_cached(
+                    &runtime_base,
+                    canon_runtime.as_deref(),
+                    "sidecar-panel.html",
+                )
             } else if let Some(rel) = pathname.strip_prefix("/widget/") {
-                safe_resolve_under(&core.resources.runtime_dir.join("widget"), rel)
+                #[cfg(not(debug_assertions))]
+                {
+                    cache_control = "private, max-age=3600";
+                }
+                safe_resolve_under_cached(&widget_base, canon_widget.as_deref(), rel)
             } else if let Some(rel) = pathname.strip_prefix("/vendor/") {
-                cache_control = "private, max-age=300";
-                safe_resolve_under(&core.resources.runtime_dir.join("vendor"), rel)
+                cache_control = STATIC_IMMUTABLE_CACHE;
+                safe_resolve_under_cached(&vendor_base, canon_vendor.as_deref(), rel)
             } else if let Some(rel) = pathname.strip_prefix("/assets/") {
-                cache_control = "private, max-age=300";
-                safe_resolve_under(&core.resources.assets_dir, rel)
-            } else if let Some(rel) = pathname.strip_prefix("/expressions/") {
-                let base = core.inner.lock().unwrap().expressions_base_dir.clone();
-                safe_resolve_under(&base, rel)
+                cache_control = STATIC_IMMUTABLE_CACHE;
+                safe_resolve_under_cached(&assets_base, canon_assets.as_deref(), rel)
             } else {
                 None
             };

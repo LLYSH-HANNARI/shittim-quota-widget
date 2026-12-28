@@ -4,7 +4,7 @@
  * 阿罗娜（Arona）与普拉娜（Plana）角色配置、Spine 骨骼元数据、全场景原声台词池与三语彩蛋库
  *
  * 所有音频路径均严格对应本仓库 assets/spine/<char>/audio/ 下的真实 .ogg 文件（索引自 voices.md / voices.json）。
- * 每条台词与状态均绑定精细表情编号（对应 Spine 骨骼动画编号与 assets/expressions/ 内置 35+22 张差分图）：
+ * 每条台词与状态均绑定精细 Spine 骨骼动画编号：
  * - 配音语言为 zh 但条目仅有日服音频时（zhFile 为 null），自动平滑回退播放 jpFile；
  * - 普拉娜多开 Harness 专属绑定 voices.md L76-79（065 三开、067 双开、066/068 多开协作），
  *   并融入 L97-126 程序员趣味改编台词。

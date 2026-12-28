@@ -6,8 +6,8 @@
  *
  * 1. 从 src/data/dialogue.js 同步导出纯数据 src-tauri/gen-resources/dialogue-data.json；
  * 2. 按 dialogue.js 实际引用白名单（135/1053）精准复制 .ogg 语音与 Spine 核心骨骼贴图；
- * 3. 同步前端唯一数据源 src/widget/*、src/vendor/spine-player.* 与 src/sidecar-panel.html；
- * 4. 调用 Rust asset-packer 将 57 张内置 PNG 表情压为高质量 WebP 并生成 Tauri 图标。
+ * 3. 同步前端唯一数据源 src/widget/*、src/vendor/spine-player.js 与 src/sidecar-panel.html；
+ * 4. 调用 Rust asset-packer 从 assets/logo.png 生成标准 Tauri 图标。
  */
 
 import fs from "node:fs";
@@ -83,7 +83,7 @@ function removeStaleFiles(dir, keepSet) {
   }
 }
 
-function stageAll({ skipWebp = false } = {}) {
+function stageAll({ skipIcons = false } = {}) {
   ensureDir(OUT_DIR);
 
   // 1. 导出台词纯 JSON 数据（紧凑序列化减小磁盘与启动解析开销）
@@ -139,6 +139,10 @@ function stageAll({ skipWebp = false } = {}) {
   if (fs.existsSync(staleMark)) {
     fs.unlinkSync(staleMark);
   }
+  const staleExpressionsDir = path.join(OUT_DIR, "assets", "expressions");
+  if (fs.existsSync(staleExpressionsDir)) {
+    fs.rmSync(staleExpressionsDir, { recursive: true, force: true });
+  }
 
   // 4. 同步前端唯一数据源（widget / spine-player / sidecar-panel.html）
   const widgetSrcDir = path.join(REPO_ROOT, "src", "widget");
@@ -149,11 +153,13 @@ function stageAll({ skipWebp = false } = {}) {
       path.join(OUT_DIR, "runtime", "widget", ent.name)
     );
   }
-  for (const name of ["spine-player.js", "spine-player.css"]) {
-    copyIfChanged(
-      path.join(REPO_ROOT, "src", "vendor", name),
-      path.join(OUT_DIR, "runtime", "vendor", name)
-    );
+  copyIfChanged(
+    path.join(REPO_ROOT, "src", "vendor", "spine-player.js"),
+    path.join(OUT_DIR, "runtime", "vendor", "spine-player.js")
+  );
+  const staleSpineCss = path.join(OUT_DIR, "runtime", "vendor", "spine-player.css");
+  if (fs.existsSync(staleSpineCss)) {
+    fs.unlinkSync(staleSpineCss);
   }
   copyIfChanged(
     path.join(REPO_ROOT, "src", "sidecar-panel.html"),
@@ -190,8 +196,8 @@ function stageAll({ skipWebp = false } = {}) {
     }
   }
 
-  // 6. 调用 Rust asset-packer 压缩内置 2D 表情差分 PNG -> WebP 并生成标准多尺寸图标
-  if (!skipWebp) {
+  // 6. 调用 Rust asset-packer 生成标准 Tauri 图标（带 mtime 增量跳过）
+  if (!skipIcons) {
     execFileSync(
       "cargo",
       [
@@ -206,8 +212,6 @@ function stageAll({ skipWebp = false } = {}) {
         "--",
         "--repo-root",
         REPO_ROOT,
-        "--out-dir",
-        OUT_DIR,
       ],
       { stdio: "inherit" }
     );
@@ -216,8 +220,8 @@ function stageAll({ skipWebp = false } = {}) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isMain) {
-  const skipWebp = process.argv.includes("--skip-webp");
-  stageAll({ skipWebp });
+  const skipIcons = process.argv.includes("--skip-icons");
+  stageAll({ skipIcons });
 }
 
 export { stageAll };

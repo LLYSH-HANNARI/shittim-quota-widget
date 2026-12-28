@@ -218,20 +218,25 @@ pub fn pick_antigravity_page_target(targets: &[Value]) -> Option<Value> {
 }
 
 fn default_active_port_files() -> Vec<PathBuf> {
-    let mut files = Vec::new();
+    let mut files = Vec::with_capacity(4);
+    let mut push_unique = |p: PathBuf| {
+        if !files.contains(&p) {
+            files.push(p);
+        }
+    };
     if let Some(cfg) = dirs::config_dir() {
         // 优先 Antigravity 桌面端（含 Gemini Models 5H/1W 额度服务），其次 Antigravity IDE
-        files.push(cfg.join("Antigravity").join("DevToolsActivePort"));
-        files.push(cfg.join("Antigravity IDE").join("DevToolsActivePort"));
+        push_unique(cfg.join("Antigravity").join("DevToolsActivePort"));
+        push_unique(cfg.join("Antigravity IDE").join("DevToolsActivePort"));
     }
     if let Some(home) = dirs::home_dir() {
-        files.push(
+        push_unique(
             home.join("AppData")
                 .join("Roaming")
                 .join("Antigravity")
                 .join("DevToolsActivePort"),
         );
-        files.push(
+        push_unique(
             home.join("AppData")
                 .join("Roaming")
                 .join("Antigravity IDE")
@@ -636,13 +641,19 @@ pub fn create_antigravity_cdp_shortcut(
     bail!("{}", crate::runtime::i18n::cdp_err_windows_only_create(lang))
 }
 
+fn cdp_http_agent() -> &'static ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_millis(350))
+            .timeout_read(Duration::from_millis(1200))
+            .build()
+    })
+}
+
 fn fetch_loopback_targets(port: u16) -> Result<Vec<Value>> {
     let url = format!("http://127.0.0.1:{port}/json/list");
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_millis(900))
-        .timeout_read(Duration::from_millis(1400))
-        .build();
-    let resp = agent.get(&url).call()?;
+    let resp = cdp_http_agent().get(&url).call()?;
     let val: Value = resp.into_json()?;
     Ok(val.as_array().cloned().unwrap_or_default())
 }
