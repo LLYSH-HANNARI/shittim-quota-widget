@@ -18,6 +18,9 @@ If you code with **Antigravity**, **Codex**, or **DeepSeek Harness**, it is easy
 
 Built with Rust, Tauri v2, and Windows' native WebView2, it keeps a small footprint with low background overhead and frame-rate pacing for high-refresh-rate monitors. Leave it tucked in a corner to glance at remaining quotas, pat the character's head, or read a quick line of dialogue without slowing down your PC or worrying about official tool updates overwriting a plugin.
 
+> [!TIP]
+> **Companion Theme Plugin**: Pair this widget with [Shittim Chest Themes (`shittim-chest-themes`)](https://github.com/LLYSH-HANNARI/shittim-chest-themes) for a cohesive *Blue Archive*-inspired look with automatic day/night theme syncing between Arona and Plana.
+
 ## What It Does
 
 - **Watches all three tools at once**: Automatically detects running instances of Antigravity, Codex, and DeepSeek Harness. A compact progress bar sits below the character; click it to browse a 3-page detail card showing remaining quotas, daily/weekly/monthly token usage, and live status for each tool.
@@ -124,4 +127,7 @@ npm run build:tauri:nsis
 
 ## Disclaimer
 
-This is an unofficial personal project and is not affiliated with Antigravity, Codex, DeepSeek, or the creators of *Blue Archive*. All rights to Arona, Plana, and their character artwork, animations, and voice assets belong to their respective copyright holders. Shared for learning and personal use only.
+> [!IMPORTANT]
+> - **Design Inspiration & Tribute**: This is an unofficial, independently developed desktop utility inspired by *Blue Archive* and its original rights holders (NEXON Games / Yostar, etc.). All rights to Arona, Plana, and their character artwork, animations, and voice assets belong to their respective copyright holders. This project is also not affiliated with, endorsed by, or officially connected to Antigravity (Google), Codex (OpenAI), DeepSeek Harness (DeepSeek), or their respective companies.
+> - **No Official Proprietary Source Code**: All standalone desktop logic, local status monitoring, and UI rendering integration in this project are independently designed and written by the author (using the public Spine runtime for frontend skeletal animation playback) and contain no official closed-source commercial code, protected source code, or proprietary binary assets from any of the companies mentioned above.
+> - **Use at Your Own Risk**: This codebase is provided solely for software engineering exchange, interaction design exploration, and personal study. Users installing or running this application should independently evaluate any potential impact on their local software environment; the author provides no warranty and assumes no liability for any software issues or consequences arising from its use.
