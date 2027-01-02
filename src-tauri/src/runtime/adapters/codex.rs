@@ -114,6 +114,7 @@ struct CodexFileCursor {
     baseline_size: u64,
     step_seq: u64,
     last_total_tokens: Option<u64>,
+    current_model: Option<String>,
     discarding: bool,
 }
 
@@ -262,6 +263,7 @@ impl CodexAdapter {
                     baseline_size: file_size,
                     step_seq: 0,
                     last_total_tokens: None,
+                    current_model: None,
                     discarding: false,
                 });
 
@@ -271,6 +273,7 @@ impl CodexAdapter {
                 cursor.baseline_size = file_size;
                 cursor.step_seq = 0;
                 cursor.last_total_tokens = None;
+                cursor.current_model = None;
                 cursor.discarding = false;
             }
 
@@ -327,6 +330,8 @@ impl CodexAdapter {
                         if !raw_str.contains("\"token_count\"")
                             && !raw_str.contains("\"task_started\"")
                             && !raw_str.contains("\"task_complete\"")
+                            && !raw_str.contains("\"turn_context\"")
+                            && !raw_str.contains("\"token_usage_record\"")
                         {
                             continue;
                         }
@@ -334,7 +339,21 @@ impl CodexAdapter {
                         let Ok(obj) = serde_json::from_str::<Value>(raw_str) else {
                             continue;
                         };
-                        if obj.get("type").and_then(|v| v.as_str()) != Some("event_msg") {
+                        let top_type = obj.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                        // turn_context / token_usage_record 携带本轮实际模型名（不重复计步，仅更新上下文模型）
+                        if top_type == "turn_context" || top_type == "token_usage_record" {
+                            if let Some(m) = obj
+                                .pointer("/payload/model")
+                                .or_else(|| obj.get("model"))
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.trim())
+                                .filter(|s| !s.is_empty())
+                            {
+                                cursor.current_model = Some(m.to_string());
+                            }
+                            continue;
+                        }
+                        if top_type != "event_msg" {
                             continue;
                         }
                         let Some(payload) = obj.get("payload") else {
@@ -415,14 +434,50 @@ impl CodexAdapter {
                                     .get("cached_input_tokens")
                                     .and_then(|v| v.as_u64())
                                     .unwrap_or(0);
-                                let uncached = raw_input.saturating_sub(cached);
-                                let output = last_usage
+                                let cache_write = last_usage
+                                    .get("cache_write_input_tokens")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0);
+                                // Codex 的 input_tokens 已包含 cached_input_tokens 与 cache_write_input_tokens
+                                let uncached = raw_input
+                                    .saturating_sub(cached)
+                                    .saturating_sub(cache_write);
+                                let raw_output = last_usage
                                     .get("output_tokens")
                                     .and_then(|v| v.as_u64())
                                     .unwrap_or(0);
-                                if uncached == 0 && cached == 0 && output == 0 {
+                                let reasoning_output = last_usage
+                                    .get("reasoning_output_tokens")
+                                    .and_then(|v| v.as_u64())
+                                    .unwrap_or(0);
+                                // 以 total_tokens 做算术实证校验：实机日志中 last_usage_includes_reasoning: false
+                                // 仅表示上下文窗口统计口径，output_tokens 本身已包含 reasoning_output_tokens；
+                                // 仅当 total_tokens 精确等于 raw_input + raw_output + reasoning_output 时才累加，防重算与漏算
+                                let reported_total = last_usage
+                                    .get("total_tokens")
+                                    .and_then(|v| v.as_u64());
+                                let output = if reasoning_output > 0
+                                    && reported_total
+                                        == Some(
+                                            raw_input
+                                                .saturating_add(raw_output)
+                                                .saturating_add(reasoning_output),
+                                        ) {
+                                    raw_output.saturating_add(reasoning_output)
+                                } else {
+                                    raw_output
+                                };
+                                if uncached == 0 && cached == 0 && cache_write == 0 && output == 0 {
                                     continue;
                                 }
+                                let model = payload
+                                    .pointer("/info/model")
+                                    .or_else(|| payload.get("model"))
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.trim())
+                                    .filter(|s| !s.is_empty())
+                                    .map(|s| s.to_string())
+                                    .or_else(|| cursor.current_model.clone());
                                 let step_index = obj
                                     .get("ordinal")
                                     .and_then(|v| v.as_u64())
@@ -432,12 +487,15 @@ impl CodexAdapter {
                                 events.push(AdapterEvent::Step {
                                     step: StepInput {
                                         harness: "codex".to_string(),
+                                        model,
                                         session_id: session_id.clone(),
                                         step_index,
                                         created_at: ts_str,
                                         status: "DONE".to_string(),
                                         input_tokens: Some(uncached),
                                         cache_read_tokens: Some(cached),
+                                        cache_write_tokens: (cache_write > 0)
+                                            .then_some(cache_write),
                                         output_tokens: Some(output),
                                     },
                                     historical,

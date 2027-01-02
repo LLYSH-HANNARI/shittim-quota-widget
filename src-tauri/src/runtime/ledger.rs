@@ -1,3 +1,4 @@
+use crate::runtime::pricing;
 use chrono::{DateTime, Datelike, Local, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -17,9 +18,12 @@ pub fn normalize_harness(h: &str) -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct RecordTokens {
     pub input: Option<u64>,
     pub cache: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_write: Option<u64>,
     pub output: Option<u64>,
     pub total: Option<u64>,
 }
@@ -29,6 +33,8 @@ pub struct RecordTokens {
 pub struct LedgerRecord {
     pub id: String,
     pub harness: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub session_id: String,
     pub step_index: u64,
     pub timestamp: String,
@@ -44,12 +50,14 @@ pub struct LedgerRecord {
 #[derive(Debug, Clone)]
 pub struct StepInput {
     pub harness: String,
+    pub model: Option<String>,
     pub session_id: String,
     pub step_index: u64,
     pub created_at: String,
     pub status: String,
     pub input_tokens: Option<u64>,
     pub cache_read_tokens: Option<u64>,
+    pub cache_write_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
 }
 
@@ -102,16 +110,31 @@ pub struct LedgerSnapshot {
     pub by_harness: HashMap<String, BucketSummary>,
 }
 
+/// 按单条账本记录的真实模型、上下文阶梯与时间戳计算精确估算费用（USD）
+pub fn calculate_record_cost(rec: &LedgerRecord) -> Option<f64> {
+    pricing::calculate_step_cost_usd(
+        &rec.harness,
+        rec.model.as_deref(),
+        rec.ts_ms,
+        rec.tokens.input,
+        rec.tokens.cache,
+        rec.tokens.cache_write,
+        rec.tokens.output,
+    )
+}
+
+/// 兼容旧接口：针对已聚合的 token 桶按 Antigravity 默认主力模型估算费用（USD）
+#[cfg(test)]
 pub fn calculate_estimated_cost(tokens: &AggregatedTokens) -> Option<f64> {
-    let prompt = tokens.prompt? as f64;
-    let output = tokens.output? as f64;
-    let cache = tokens.cache.unwrap_or(0) as f64;
-    let raw = (prompt * 15.0 + cache * 1.5 + output * 75.0) / 1_000_000.0;
-    if raw.is_finite() && raw >= 0.0 {
-        Some(raw)
-    } else {
-        None
-    }
+    pricing::calculate_step_cost_usd(
+        "antigravity",
+        None,
+        Utc::now().timestamp_millis(),
+        tokens.prompt,
+        tokens.cache,
+        None,
+        tokens.output,
+    )
 }
 
 pub fn calculate_cache_hit_rate(tokens: &AggregatedTokens) -> Option<f64> {
@@ -142,34 +165,76 @@ fn local_date_from_ms(ts_ms: i64) -> String {
     }
 }
 
+fn normalize_model_opt(model: Option<&str>) -> Option<String> {
+    model
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && s.chars().count() <= 160)
+        .map(|s| s.to_string())
+}
+
+/// 合并单步模型名：
+/// - 优先采用新扫描到的可识别真实模型（修复旧账本缺失 model、占位符 MODEL_PLACEHOLDER_* 粘性锁死及同 step 后写切模型）；
+/// - 仅当新步缺失模型或为不可识别占位符而旧记录已有可识别模型时，保留旧记录模型。
+fn merge_model(prev: Option<&str>, next: Option<&str>) -> Option<String> {
+    let prev_norm = normalize_model_opt(prev);
+    let next_norm = normalize_model_opt(next);
+    match (prev_norm, next_norm) {
+        (Some(p), Some(n)) => {
+            let p_known = pricing::lookup_model_pricing(&p).is_some();
+            let n_known = pricing::lookup_model_pricing(&n).is_some();
+            if n_known || !p_known {
+                Some(n)
+            } else {
+                Some(p)
+            }
+        }
+        (None, Some(n)) => Some(n),
+        (Some(p), None) => Some(p),
+        (None, None) => None,
+    }
+}
+
 fn make_record(step: &StepInput, previous: Option<&LedgerRecord>) -> Option<LedgerRecord> {
     if step.status != "DONE" || step.session_id.is_empty() || step.session_id.len() > 256 {
         return None;
     }
     let ts_ms = parse_ts_ms(step.created_at.trim())?;
-    let canonical_ts = previous
-        .map(|p| p.timestamp.clone())
-        .unwrap_or_else(|| {
-            Utc.timestamp_millis_opt(ts_ms)
-                .single()
-                .map(|dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
-                .unwrap_or_else(|| step.created_at.trim().to_string())
-        });
+    // 优先采用本步解析出的标准化时间戳，使旧账本中曾误用 file_mtime 的 DeepSeek 记录在重扫时自动校准
+    let canonical_ts = Utc
+        .timestamp_millis_opt(ts_ms)
+        .single()
+        .map(|dt| dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        .unwrap_or_else(|| step.created_at.trim().to_string());
 
-    let input = previous.and_then(|p| p.tokens.input).or(step.input_tokens);
-    let cache = previous
-        .and_then(|p| p.tokens.cache)
-        .or(step.cache_read_tokens);
-    let output = previous
-        .and_then(|p| p.tokens.output)
-        .or(step.output_tokens);
-    if input.is_none() && cache.is_none() && output.is_none() {
+    // 优先采用新扫描到的完整 token 观测值（避免旧 Codex 偏大 input 与新补齐 cache_write 叠加双算，
+    // 同时允许同 step_index 后续 DONE 修正值更新）；仅在新值缺失时回退旧记录
+    let input = step.input_tokens.or_else(|| previous.and_then(|p| p.tokens.input));
+    let cache = step
+        .cache_read_tokens
+        .or_else(|| previous.and_then(|p| p.tokens.cache));
+    let cache_write = step
+        .cache_write_tokens
+        .filter(|&n| n > 0)
+        .or_else(|| {
+            // 若本次扫描携带了完整 input/output 观测且显式无 cache_write，不盲目沿用旧 cache_write
+            if step.input_tokens.is_some() || step.output_tokens.is_some() {
+                None
+            } else {
+                previous.and_then(|p| p.tokens.cache_write)
+            }
+        });
+    let output = step
+        .output_tokens
+        .or_else(|| previous.and_then(|p| p.tokens.output));
+    if input.is_none() && cache.is_none() && cache_write.is_none() && output.is_none() {
         return None;
     }
-    let total = match (input, cache, output) {
-        (Some(i), Some(c), Some(o)) => i.checked_add(c).and_then(|s| s.checked_add(o)),
-        _ => None,
-    };
+    // 只要至少存在一项有效 token，按缺失项为 0 规范计算 total，避免 cache_write-only 记录造成 total 为 None
+    let total = input
+        .unwrap_or(0)
+        .checked_add(cache.unwrap_or(0))
+        .and_then(|s| s.checked_add(cache_write.unwrap_or(0)))
+        .and_then(|s| s.checked_add(output.unwrap_or(0)));
 
     let harness = if !step.harness.is_empty() {
         normalize_harness(&step.harness)
@@ -179,10 +244,13 @@ fn make_record(step: &StepInput, previous: Option<&LedgerRecord>) -> Option<Ledg
         "antigravity".to_string()
     };
 
+    let model = merge_model(previous.and_then(|p| p.model.as_deref()), step.model.as_deref());
+
     let final_ts_ms = parse_ts_ms(&canonical_ts).unwrap_or(ts_ms);
     Some(LedgerRecord {
         id: format!("{}:{}", step.session_id, step.step_index),
         harness,
+        model,
         session_id: step.session_id.clone(),
         step_index: step.step_index,
         timestamp: canonical_ts,
@@ -190,6 +258,7 @@ fn make_record(step: &StepInput, previous: Option<&LedgerRecord>) -> Option<Ledg
         tokens: RecordTokens {
             input,
             cache,
+            cache_write,
             output,
             total,
         },
@@ -209,15 +278,24 @@ fn validate_loaded_record(mut rec: LedgerRecord) -> Option<LedgerRecord> {
     if rec.id != expected_id {
         return None;
     }
-    if rec.tokens.input.is_none() && rec.tokens.cache.is_none() && rec.tokens.output.is_none() {
+    rec.tokens.cache_write = rec.tokens.cache_write.filter(|&n| n > 0);
+    if rec.tokens.input.is_none()
+        && rec.tokens.cache.is_none()
+        && rec.tokens.cache_write.is_none()
+        && rec.tokens.output.is_none()
+    {
         return None;
     }
     let ts_ms = parse_ts_ms(rec.timestamp.trim())?;
     rec.harness = normalize_harness(&rec.harness);
-    rec.tokens.total = match (rec.tokens.input, rec.tokens.cache, rec.tokens.output) {
-        (Some(i), Some(c), Some(o)) => i.checked_add(c).and_then(|s| s.checked_add(o)),
-        _ => None,
-    };
+    rec.model = normalize_model_opt(rec.model.as_deref());
+    rec.tokens.total = rec
+        .tokens
+        .input
+        .unwrap_or(0)
+        .checked_add(rec.tokens.cache.unwrap_or(0))
+        .and_then(|s| s.checked_add(rec.tokens.cache_write.unwrap_or(0)))
+        .and_then(|s| s.checked_add(rec.tokens.output.unwrap_or(0)));
     rec.date = local_date_from_ms(ts_ms);
     rec.kind = "model-step".to_string();
     rec.quality = "observed".to_string();
@@ -261,17 +339,33 @@ struct TokenAcc {
     cache: OptSum,
     output: OptSum,
     total: OptSum,
+    cost_usd: f64,
+    cost_count: usize,
     steps: usize,
 }
 
 impl TokenAcc {
     #[inline]
-    fn push(&mut self, t: &RecordTokens) {
+    fn push(&mut self, r: &LedgerRecord) {
         self.steps += 1;
-        self.prompt.add(t.input);
-        self.cache.add(t.cache);
-        self.output.add(t.output);
-        self.total.add(t.total);
+        // 汇总展示口径将 cache_write 归入未命中输入 prompt（底层计费仍独立按 cache_write 单价精算），
+        // 保证前端 prompt + cache + output === total 且缓存命中率分母自动包含 cache_write；
+        // 对仅含部分字段的记录按 0 补齐防止单条记录毒化整个统计桶
+        let uncached_prompt = r
+            .tokens
+            .input
+            .unwrap_or(0)
+            .checked_add(r.tokens.cache_write.unwrap_or(0));
+        let cache_read = Some(r.tokens.cache.unwrap_or(0));
+        let output = Some(r.tokens.output.unwrap_or(0));
+        self.prompt.add(uncached_prompt);
+        self.cache.add(cache_read);
+        self.output.add(output);
+        self.total.add(r.tokens.total);
+        if let Some(c) = calculate_record_cost(r) {
+            self.cost_usd += c;
+            self.cost_count += 1;
+        }
     }
 
     fn finish(&self) -> AggregatedTokens {
@@ -280,6 +374,15 @@ impl TokenAcc {
             cache: self.cache.finish(),
             output: self.output.finish(),
             total: self.total.finish(),
+        }
+    }
+
+    #[inline]
+    fn finish_cost(&self) -> Option<f64> {
+        if self.cost_count > 0 && self.cost_usd.is_finite() && self.cost_usd >= 0.0 {
+            Some(self.cost_usd)
+        } else {
+            None
         }
     }
 }
@@ -296,13 +399,13 @@ impl<'a> BucketAcc<'a> {
     #[inline]
     fn push(&mut self, r: &'a LedgerRecord, date: &str, week_start_ms: i64, month_start_ms: i64) {
         if r.date == date {
-            self.today.push(&r.tokens);
+            self.today.push(r);
         }
         if r.ts_ms >= week_start_ms {
-            self.week.push(&r.tokens);
+            self.week.push(r);
         }
         if r.ts_ms >= month_start_ms {
-            self.month.push(&r.tokens);
+            self.month.push(r);
         }
         if self
             .latest
@@ -319,15 +422,15 @@ impl<'a> BucketAcc<'a> {
         let month_tokens = self.month.finish();
         BucketSummary {
             date: date.to_string(),
-            today_cost: calculate_estimated_cost(&today_tokens),
+            today_cost: self.today.finish_cost(),
             today_cache_hit_rate: calculate_cache_hit_rate(&today_tokens),
             today_tokens,
             today_steps: self.today.steps,
-            week_cost: calculate_estimated_cost(&week_tokens),
+            week_cost: self.week.finish_cost(),
             week_cache_hit_rate: calculate_cache_hit_rate(&week_tokens),
             week_tokens,
             week_steps: self.week.steps,
-            month_cost: calculate_estimated_cost(&month_tokens),
+            month_cost: self.month.finish_cost(),
             month_cache_hit_rate: calculate_cache_hit_rate(&month_tokens),
             month_tokens,
             month_steps: self.month.steps,
@@ -389,7 +492,7 @@ impl UsageLedger {
         let prev = self.records.get(&key);
         let next = make_record(step, prev)?;
         if let Some(p) = prev {
-            if p.tokens == next.tokens {
+            if p.tokens == next.tokens && p.model == next.model && p.timestamp == next.timestamp {
                 return None;
             }
         }
@@ -450,6 +553,22 @@ impl UsageLedger {
         if self.dirty {
             self.save();
         }
+    }
+
+    /// 列出账本中仍缺失有效模型名的 Antigravity 唯一 session_id，供启动时一次性定向回填
+    pub fn antigravity_sessions_missing_model(&self) -> Vec<String> {
+        let mut set = std::collections::HashSet::new();
+        for r in self.records.values() {
+            if r.harness == "antigravity"
+                && r.model
+                    .as_deref()
+                    .and_then(pricing::lookup_model_pricing)
+                    .is_none()
+            {
+                set.insert(r.session_id.clone());
+            }
+        }
+        set.into_iter().collect()
     }
 
     fn compute_window_bounds(now_local: DateTime<Local>) -> (String, i64, i64) {

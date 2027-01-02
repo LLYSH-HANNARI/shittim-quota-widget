@@ -31,6 +31,7 @@ struct DshFileCursor {
     offset: u64,
     baseline_size: u64,
     step_seq: u64,
+    current_model: Option<String>,
 }
 
 pub struct DeepSeekAdapter {
@@ -148,6 +149,8 @@ impl DeepSeekAdapter {
                 && !raw_str.contains("\"turn/end\"")
                 && !raw_str.contains("\"step/start\"")
                 && !raw_str.contains("\"step/end\"")
+                && !raw_str.contains("\"model/selection\"")
+                && !raw_str.contains("\"request/context\"")
             {
                 continue;
             }
@@ -155,6 +158,18 @@ impl DeepSeekAdapter {
                 continue;
             };
             let ev_type = obj.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if ev_type == "model/selection" || ev_type == "request/context" {
+                if let Some(m) = obj
+                    .pointer("/data/model")
+                    .or_else(|| obj.get("model"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                {
+                    cursor.current_model = Some(m.to_string());
+                }
+                continue;
+            }
             if ev_type == "turn/start" || ev_type == "step/start" {
                 if !historical {
                     events.push(AdapterEvent::TurnRunning { historical });
@@ -179,18 +194,31 @@ impl DeepSeekAdapter {
                     .get("cacheReadTokens")
                     .and_then(|v| v.as_u64())
                     .unwrap_or(0);
+                let cache_write = usage
+                    .get("cacheWriteTokens")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
                 let output = usage
                     .get("outputTokens")
                     .and_then(|v| v.as_u64())
                     .unwrap_or(0);
-                if input == 0 && cache_read == 0 && output == 0 {
+                if input == 0 && cache_read == 0 && cache_write == 0 && output == 0 {
                     continue;
                 }
+                let model = obj
+                    .pointer("/data/model")
+                    .or_else(|| obj.get("model"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.to_string())
+                    .or_else(|| cursor.current_model.clone());
 
                 let ts_iso = obj
                     .get("timestamp")
                     .or_else(|| obj.get("createdAt"))
                     .or_else(|| obj.pointer("/data/createdAt"))
+                    .or_else(|| obj.get("time"))
                     .and_then(|v| {
                         if let Some(s) = v.as_str() {
                             Some(s.to_string())
@@ -214,12 +242,14 @@ impl DeepSeekAdapter {
                 events.push(AdapterEvent::Step {
                     step: StepInput {
                         harness: "deepseek".to_string(),
+                        model,
                         session_id: session_id.clone(),
                         step_index,
                         created_at: ts_iso,
                         status: "DONE".to_string(),
                         input_tokens: Some(input),
                         cache_read_tokens: Some(cache_read),
+                        cache_write_tokens: (cache_write > 0).then_some(cache_write),
                         output_tokens: Some(output),
                     },
                     historical,
@@ -256,68 +286,79 @@ impl DeepSeekAdapter {
                     offset: 0,
                     baseline_size: file_size,
                     step_seq: 0,
+                    current_model: None,
                 });
             if file_size < cursor.offset {
                 cursor.offset = 0;
                 cursor.baseline_size = file_size;
                 cursor.step_seq = 0;
+                cursor.current_model = None;
             }
 
             if file_size > cursor.offset {
-                let max_read = 4 * 1024 * 1024usize;
-                let read_len = ((file_size - cursor.offset) as usize).min(max_read);
-                self.read_buf.resize(read_len, 0);
-                let bytes_read = if let Ok(mut fh) = File::open(&file) {
-                    if fh.seek(SeekFrom::Start(cursor.offset)).is_ok() {
-                        fh.read(&mut self.read_buf[..read_len]).unwrap_or(0)
-                    } else {
-                        0
-                    }
-                } else {
-                    0
-                };
-
-                if bytes_read > 0 {
-                    let slice = &self.read_buf[..bytes_read];
-                    let offsets = find_zstd_frame_offsets(slice);
-                    let mut consumed = 0usize;
-
-                    for i in 0..offsets.len() {
-                        let start = offsets[i];
-                        let end = if i + 1 < offsets.len() {
-                            offsets[i + 1]
+                // 单轮允许按 4MB 分片循环读取直至 EOF（单文件上限 32MB），避免 >4MB 大会话首轮漏步
+                let chunk_cap = 4 * 1024 * 1024usize;
+                let mut budget = 32 * 1024 * 1024usize;
+                if let Ok(mut fh) = File::open(&file) {
+                    while cursor.offset < file_size && budget > 0 {
+                        let read_len = ((file_size - cursor.offset) as usize)
+                            .min(chunk_cap)
+                            .min(budget);
+                        self.read_buf.resize(read_len, 0);
+                        let bytes_read = if fh.seek(SeekFrom::Start(cursor.offset)).is_ok() {
+                            fh.read(&mut self.read_buf[..read_len]).unwrap_or(0)
                         } else {
-                            slice.len()
+                            0
                         };
-                        let frame = &slice[start..end];
-                        match decompress_zstd_frame(frame) {
-                            Ok(decoded_bytes) => {
-                                if let Ok(decoded_text) = String::from_utf8(decoded_bytes) {
-                                    let abs_end = cursor.offset + end as u64;
-                                    let historical = abs_end <= cursor.baseline_size;
-                                    Self::process_decompressed_text(
-                                        &decoded_text,
-                                        &file,
-                                        file_mtime_ms,
-                                        cursor,
-                                        historical,
-                                        &mut events,
-                                    );
+                        if bytes_read == 0 {
+                            break;
+                        }
+                        budget = budget.saturating_sub(bytes_read);
+
+                        let slice = &self.read_buf[..bytes_read];
+                        let offsets = find_zstd_frame_offsets(slice);
+                        let mut consumed = 0usize;
+
+                        for i in 0..offsets.len() {
+                            let start = offsets[i];
+                            let end = if i + 1 < offsets.len() {
+                                offsets[i + 1]
+                            } else {
+                                slice.len()
+                            };
+                            let frame = &slice[start..end];
+                            match decompress_zstd_frame(frame) {
+                                Ok(decoded_bytes) => {
+                                    if let Ok(decoded_text) = String::from_utf8(decoded_bytes) {
+                                        let abs_end = cursor.offset + end as u64;
+                                        let historical = abs_end <= cursor.baseline_size;
+                                        Self::process_decompressed_text(
+                                            &decoded_text,
+                                            &file,
+                                            file_mtime_ms,
+                                            cursor,
+                                            historical,
+                                            &mut events,
+                                        );
+                                    }
+                                    consumed = end;
                                 }
-                                consumed = end;
-                            }
-                            Err(_) => {
-                                if i == offsets.len() - 1 {
-                                    break;
+                                Err(_) => {
+                                    if i == offsets.len() - 1 {
+                                        break;
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if consumed == 0 && read_len >= max_read && offsets.len() <= 1 {
-                        consumed = bytes_read;
+                        if consumed == 0 && read_len >= chunk_cap && offsets.len() <= 1 {
+                            consumed = bytes_read;
+                        }
+                        if consumed == 0 {
+                            break;
+                        }
+                        cursor.offset += consumed as u64;
                     }
-                    cursor.offset += consumed as u64;
                 }
             }
             readable += 1;

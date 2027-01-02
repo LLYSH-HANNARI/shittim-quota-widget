@@ -19,6 +19,7 @@ pub struct AntigravityAdapter {
     app_data_dir: PathBuf,
     explicit_file: Option<PathBuf>,
     cursors: HashMap<PathBuf, FileCursor>,
+    backfill_done: bool,
     pub last_file_count: usize,
 }
 
@@ -28,8 +29,156 @@ impl AntigravityAdapter {
             app_data_dir,
             explicit_file,
             cursors: HashMap::new(),
+            backfill_done: false,
             last_file_count: 0,
         }
+    }
+
+    pub fn needs_backfill(&self) -> bool {
+        !self.backfill_done && self.explicit_file.is_none()
+    }
+
+    /// 启动一次性定向回填：仅读取旧账本中缺失 model 的历史 Antigravity 会话日志，
+    /// 不修改日常 64 文件轻量监控集合，消除截断导致的旧月度账单回填遗漏
+    pub fn scan_missing_sessions_once(&mut self, session_ids: &[String]) -> Vec<AdapterEvent> {
+        if self.backfill_done || self.explicit_file.is_some() || session_ids.is_empty() {
+            self.backfill_done = true;
+            return Vec::new();
+        }
+        self.backfill_done = true;
+
+        let brain = self.app_data_dir.join("brain");
+        let mut events = Vec::new();
+        let mut chunk = vec![0u8; 262_144];
+
+        for sid in session_ids {
+            // 仅允许单段合法会话目录名，防御路径穿越
+            if sid.is_empty()
+                || sid.contains('/')
+                || sid.contains('\\')
+                || sid.contains("..")
+            {
+                continue;
+            }
+            let file = brain
+                .join(sid)
+                .join(".system_generated")
+                .join("logs")
+                .join("transcript_full.jsonl");
+            // 已在活跃 64 文件集合中的会话无需重复回填
+            if self.cursors.contains_key(&file) {
+                continue;
+            }
+            let Ok(meta) = fs::metadata(&file) else {
+                continue;
+            };
+            if !meta.is_file() || meta.len() == 0 {
+                continue;
+            }
+            let Ok(mut fh) = File::open(&file) else {
+                continue;
+            };
+            let file_size = meta.len();
+            let mut offset = 0u64;
+            let mut pending: Vec<u8> = Vec::new();
+            let mut discarding = false;
+
+            while offset < file_size {
+                let want = ((file_size - offset) as usize).min(chunk.len());
+                let Ok(n) = fh.read(&mut chunk[..want]) else {
+                    break;
+                };
+                if n == 0 {
+                    break;
+                }
+                offset += n as u64;
+                pending.extend_from_slice(&chunk[..n]);
+
+                let mut start = 0usize;
+                while let Some(rel_pos) = pending[start..].iter().position(|&b| b == b'\n') {
+                    let nl = start + rel_pos;
+                    let line = &pending[start..nl];
+                    start = nl + 1;
+
+                    if discarding {
+                        discarding = false;
+                        continue;
+                    }
+                    if line.is_empty() || line.len() > 4 * 1024 * 1024 {
+                        continue;
+                    }
+                    let Ok(raw_str) = std::str::from_utf8(line) else {
+                        continue;
+                    };
+                    if !raw_str.contains("PLANNER_RESPONSE") {
+                        continue;
+                    }
+                    let Ok(s) = serde_json::from_str::<Value>(raw_str) else {
+                        continue;
+                    };
+                    let Some(step_index) = s.get("step_index").and_then(|v| v.as_u64()) else {
+                        continue;
+                    };
+                    if s.get("source").and_then(|v| v.as_str()) != Some("MODEL")
+                        || s.get("type").and_then(|v| v.as_str()) != Some("PLANNER_RESPONSE")
+                    {
+                        continue;
+                    }
+                    let status = s.get("status").and_then(|v| v.as_str()).unwrap_or("");
+                    if status != "DONE" {
+                        continue;
+                    }
+                    let model = s
+                        .get("model")
+                        .and_then(|v| v.as_str())
+                        .map(|m| m.trim())
+                        .filter(|m| !m.is_empty())
+                        .map(|m| m.to_string());
+                    if model.is_none() {
+                        continue;
+                    }
+                    let input_tokens = s.get("input_tokens").and_then(|v| v.as_u64());
+                    let cache_read_tokens = s.get("cache_read_tokens").and_then(|v| v.as_u64());
+                    let cache_write_tokens = s
+                        .get("cache_write_tokens")
+                        .or_else(|| s.get("cache_creation_input_tokens"))
+                        .and_then(|v| v.as_u64())
+                        .filter(|&v| v > 0);
+                    let output_tokens = s.get("output_tokens").and_then(|v| v.as_u64());
+                    let created_at = s
+                        .get("created_at")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+
+                    events.push(AdapterEvent::Step {
+                        step: StepInput {
+                            harness: "antigravity".to_string(),
+                            model,
+                            session_id: sid.clone(),
+                            step_index,
+                            created_at,
+                            status: "DONE".to_string(),
+                            input_tokens,
+                            cache_read_tokens,
+                            cache_write_tokens,
+                            output_tokens,
+                        },
+                        historical: true,
+                    });
+                }
+
+                if start > 0 {
+                    pending.drain(..start);
+                }
+                if pending.len() > 4 * 1024 * 1024 {
+                    pending.clear();
+                    discarding = true;
+                }
+            }
+        }
+
+        events
     }
 
     fn files_with_meta(&self) -> Vec<(PathBuf, u64, u128)> {
@@ -198,13 +347,24 @@ impl AntigravityAdapter {
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string();
+                        let model = s
+                            .get("model")
+                            .and_then(|v| v.as_str())
+                            .map(|m| m.trim())
+                            .filter(|m| !m.is_empty())
+                            .map(|m| m.to_string());
                         let input_tokens = s.get("input_tokens").and_then(|v| v.as_u64());
                         let cache_read_tokens = s.get("cache_read_tokens").and_then(|v| v.as_u64());
+                        let cache_write_tokens = s
+                            .get("cache_write_tokens")
+                            .or_else(|| s.get("cache_creation_input_tokens"))
+                            .and_then(|v| v.as_u64())
+                            .filter(|&n| n > 0);
                         let output_tokens = s.get("output_tokens").and_then(|v| v.as_u64());
 
                         let sig = format!(
-                            "{status}|{:?}|{:?}|{:?}",
-                            input_tokens, cache_read_tokens, output_tokens
+                            "{status}|{:?}|{:?}|{:?}|{:?}|{:?}",
+                            model, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens
                         );
                         if cursor.seen.get(&step_index).map(|v| v.as_str()) == Some(sig.as_str()) {
                             continue;
@@ -226,12 +386,14 @@ impl AntigravityAdapter {
                             events.push(AdapterEvent::Step {
                                 step: StepInput {
                                     harness: "antigravity".to_string(),
+                                    model,
                                     session_id: session_id.clone(),
                                     step_index,
                                     created_at,
                                     status,
                                     input_tokens,
                                     cache_read_tokens,
+                                    cache_write_tokens,
                                     output_tokens,
                                 },
                                 historical,

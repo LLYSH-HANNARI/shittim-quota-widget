@@ -1,6 +1,6 @@
 {
   "name": "shittim-quota-widget",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "author": "LLYSH-HANNARI",
   "private": true,
   "description": "什亭额度挂件 — 基于 Rust + Tauri v2 的轻量透明桌面 AI 额度挂件（支持 Antigravity / Codex / DeepSeek Harness 只读监控、本机 CDP 额度同步、三语界面、二合一守望自启与原地自更新）",

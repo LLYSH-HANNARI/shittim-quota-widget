@@ -716,10 +716,24 @@ impl AppCore {
         app: &AppHandle,
         full_discovery: bool,
     ) -> (usize, usize, usize) {
+        let needs_backfill = full_discovery && self.adapters.lock().unwrap().agy_adapter.needs_backfill();
+        let missing_agy_sessions = if needs_backfill {
+            let st = self.inner.lock().unwrap();
+            st.ledger.antigravity_sessions_missing_model()
+        } else {
+            Vec::new()
+        };
+
         let (all_events, counts, codex_quota_latest) = {
             let mut ad = self.adapters.lock().unwrap();
             let mut events = Vec::new();
             events.extend(ad.agy_adapter.scan_with_discovery(full_discovery));
+            if needs_backfill {
+                events.extend(
+                    ad.agy_adapter
+                        .scan_missing_sessions_once(&missing_agy_sessions),
+                );
+            }
             events.extend(ad.codex_adapter.scan_with_discovery(full_discovery));
             events.extend(ad.dsh_adapter.scan_with_discovery(full_discovery));
             let c = (

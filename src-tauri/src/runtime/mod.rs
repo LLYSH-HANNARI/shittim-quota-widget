@@ -5,6 +5,7 @@ pub mod dialogue;
 pub mod i18n;
 pub mod ledger;
 pub mod paths;
+pub mod pricing;
 pub mod quota_adapter;
 pub mod state_machine;
 pub mod theme;

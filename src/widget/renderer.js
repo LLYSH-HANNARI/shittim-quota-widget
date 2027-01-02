@@ -258,9 +258,10 @@ import { spine } from "/vendor/spine-player.js";
   }
 
   function fmtCost(v) {
-    if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return "—";
     if (v === 0) return "$0.00";
-    if (v < 0.01) return "< $0.01";
+    if (v < 0.0001) return "< $0.0001";
+    if (v < 0.00995) return "$" + v.toFixed(4);
     return "$" + v.toFixed(2);
   }
 
